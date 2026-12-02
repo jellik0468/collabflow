@@ -25,18 +25,22 @@ function SearchForm({ initialQuery = "", onSearch }: { initialQuery?: string; on
 export function WorkspaceSearchButton({ workspace }: { workspace: Workspace }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const navigate = useNavigate();
+  function openSearch() {
+    dialog.current?.showModal();
+    dialog.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+  }
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && !document.querySelector("dialog[open]")) {
         event.preventDefault();
-        dialog.current?.showModal();
+        openSearch();
       }
     };
     document.addEventListener("keydown", shortcut);
     return () => document.removeEventListener("keydown", shortcut);
   }, []);
   return <>
-    <button className="icon-button" aria-label="Search workspace" title="Search workspace (Ctrl+K)" onClick={() => dialog.current?.showModal()}><Search size={19} /></button>
+    <button className="icon-button" aria-label="Search workspace" title="Search workspace (Ctrl+K)" onClick={openSearch}><Search size={19} /></button>
     <dialog ref={dialog} className="workspace-search-dialog" aria-labelledby="workspace-search-title">
       <div className="project-page-heading"><h2 id="workspace-search-title">Search {workspace.name}</h2>
         <button className="icon-button" aria-label="Close search" onClick={() => dialog.current?.close()}><X size={19} /></button></div>
