@@ -190,3 +190,72 @@
 .search-result-group, .project-overview { width: 100%; min-width: 0; }
 .search-results { gap: 1.25rem; }
 .dark .workspace-search-dialog { background: #1a2030; color: #eef0fb; border-color: #424c64; }
+
+/* Shared interaction polish. Keep motion brief and limited to opacity/transform. */
+:root { --motion-fast: 140ms; --motion-enter: 220ms; --motion-ease: cubic-bezier(.2, .8, .2, 1); }
+button, input, select, textarea { font: inherit; }
+button:disabled { cursor: not-allowed; opacity: .6; }
+.icon-button { min-width: 36px; min-height: 36px; flex-shrink: 0; }
+.primary-button { min-height: 44px; justify-content: center; }
+.nav-item, .project-link, .icon-button, .primary-button, .project-secondary,
+.project-collection-list a, .task-list a, .board-card, .board-view-switch button {
+  transition: background-color var(--motion-fast), border-color var(--motion-fast),
+    color var(--motion-fast), box-shadow var(--motion-fast), transform var(--motion-fast) var(--motion-ease);
+}
+.primary-button:active:not(:disabled) { transform: translateY(1px); }
+.project-secondary:hover { background: #eeebff; border-radius: .5rem; color: #4939b0; }
+.dark .project-secondary:hover { background: #302a58; color: #e2dbff; }
+@media (hover: hover) and (pointer: fine) {
+  .project-collection-list a:hover, .board-card:hover {
+    box-shadow: 0 5px 16px #3128630c;
+    transform: translateY(-2px);
+  }
+}
+.project-form input, .project-form textarea, .task-form select,
+.workspace-control input, .workspace-control select, .workspace-search-form input {
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
+}
+.project-form input:hover:not(:disabled), .project-form textarea:hover:not(:disabled),
+.task-form select:hover:not(:disabled), .workspace-search-form input:hover { border-color: #7162cc; }
+.project-form input:focus-visible, .project-form textarea:focus-visible,
+.task-form select:focus-visible, .workspace-search-form input:focus-visible {
+  border-color: #7162cc; box-shadow: 0 0 0 3px #8275ea18;
+}
+.page { line-height: 1.55; }
+.page h1, .page h2, .page h3 { line-height: 1.3; }
+.page-heading h1, .project-page-heading h1, .project-collection-list strong,
+.topbar-workspace, .workspace-search-dialog h2 { overflow-wrap: anywhere; }
+.topbar { gap: 1rem; }
+.topbar-left { flex: 1; overflow: hidden; gap: .65rem; }
+.topbar-left > strong, .topbar-left > .slash { flex-shrink: 0; }
+.topbar-actions { flex-shrink: 0; gap: 1rem; }
+.workspace-search-dialog .project-page-heading { flex-wrap: nowrap; align-items: start; }
+.workspace-search-dialog h2 { min-width: 0; }
+.workspace-search-dialog { max-height: calc(100dvh - 2rem); overflow-y: auto; }
+.task-dialog-header .icon-button { flex-shrink: 0; }
+.task-metadata { grid-template-columns: minmax(0, auto) minmax(0, 1fr); }
+.page [role="alert"], .task-dialog-body [role="alert"] {
+  padding: .75rem 1rem; border: 1px solid #f0bcc5; border-radius: .65rem;
+  background: #fff3f5; color: #982d43; overflow-wrap: anywhere;
+}
+.dark .page [role="alert"], .dark .task-dialog-body [role="alert"] {
+  background: #392331; border-color: #744454; color: #ffbccb;
+}
+@keyframes content-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes panel-enter { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+@keyframes backdrop-enter { from { opacity: 0; } to { opacity: 1; } }
+.auth-card, .page > section { animation: content-enter var(--motion-enter) var(--motion-ease); }
+.task-dialog[open] { animation: panel-enter var(--motion-enter) var(--motion-ease); }
+.workspace-search-dialog[open] { animation: content-enter var(--motion-enter) var(--motion-ease); }
+.task-dialog[open]::backdrop, .workspace-search-dialog[open]::backdrop,
+.mobile-backdrop { animation: backdrop-enter var(--motion-fast) ease-out; }
+@media (max-width: 760px) {
+  .topbar-actions { gap: .35rem; }
+  .topbar { gap: .5rem; }
+  .topbar-left { gap: .4rem; }
+  .auth-form input, .project-form input, .project-form textarea, .task-form select,
+  .workspace-search-form input { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
