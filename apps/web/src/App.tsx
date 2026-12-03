@@ -110,9 +110,18 @@ function AppShell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
           if (activeWorkspace && !item.to.startsWith("/app/workspaces/")) workspaces.selectWorkspace(activeWorkspace.id);
           setMobileNav(false);
         }}><item.icon size={18} />{item.name}</Link>)}</nav>
-      <div className="sidebar-bottom"><div className="avatar">{initials}</div><span><strong>{user.name}</strong><small>{user.email}</small></span>
-        <button aria-label="Toggle dark mode" className="icon-button" onClick={() => setDark(!dark)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
-        <SignOut onSignOut={onSignOut} />
+      <div className="sidebar-bottom">
+        <div className="sidebar-account"><div className="avatar">{initials}</div>
+          <span><strong title={user.name}>{user.name}</strong><small title={user.email}>{user.email}</small></span>
+        </div>
+        <div className="sidebar-account-actions">
+          <Link className="sidebar-account-settings" to="/app/settings" onClick={() => {
+            if (activeWorkspace) workspaces.selectWorkspace(activeWorkspace.id);
+            setMobileNav(false);
+          }}>Account settings</Link>
+          <button aria-label="Toggle dark mode" title="Toggle dark mode" className="icon-button" onClick={() => setDark(!dark)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
+          <SignOut onSignOut={onSignOut} />
+        </div>
       </div>
     </aside>
     {mobileNav && <button className="mobile-backdrop" aria-label="Close menu" onClick={() => setMobileNav(false)} />}
