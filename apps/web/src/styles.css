@@ -259,3 +259,30 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* Account details should never compete with navigation actions for width. */
+.sidebar-bottom { display: grid; gap: .85rem; padding: 1rem 0 0; }
+.sidebar-account { display: flex; align-items: center; gap: .65rem; min-width: 0; padding: 0 .25rem; }
+.sidebar-account .avatar { flex-shrink: 0; }
+.sidebar-account > span { display: grid; gap: .25rem; min-width: 0; flex: 1; }
+.sidebar-account strong, .sidebar-account small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-account-actions { display: flex; align-items: center; gap: .25rem; min-width: 0; }
+.sidebar-account-actions > div { min-width: 0; }
+.sidebar-account-actions [role="alert"] { display: block; max-width: 7rem; white-space: normal; }
+.sidebar-account-settings { flex: 1; min-width: 0; font-size: .75rem; color: #5744b8; text-decoration: underline; text-underline-offset: .2em; padding: .5rem .25rem; }
+.dark .sidebar-account-settings { color: #c5b7ff; }
+@media (min-width: 761px) {
+  .sidebar { position: sticky; top: 0; height: 100dvh; overflow-y: auto; }
+}
+.dashboard-empty, .dashboard-state { display: flex; flex-direction: column; align-items: center; text-align: center; gap: .85rem; padding: 1.5rem 1rem; }
+.dashboard-empty { min-height: 15rem; justify-content: center; }
+.dashboard-empty h3 { margin: 0; font-size: .95rem; font-weight: 700; }
+.dashboard-empty p, .dashboard-state > p { max-width: 34ch; margin: 0; font-size: .875rem; color: #626c80; }
+.dashboard-state { padding: clamp(1.5rem, 5vw, 3rem); }
+.dashboard-state h1 { margin: 0; font-size: 1.25rem; font-weight: 700; }
+.dashboard-state-icon { display: grid; place-items: center; width: 3rem; height: 3rem; flex-shrink: 0; border: 1px solid #e1dcf8; border-radius: .9rem; background: #f0edff; color: #6250c5; }
+.dark .dashboard-state-icon { background: #302a58; border-color: #484067; color: #c5b7ff; }
+.dark .dashboard-empty p, .dark .dashboard-state > p { color: #b8c1d3; }
+
+/* Workspace text truncates on its own; allow the menu focus ring to remain visible. */
+.topbar-left { overflow: visible; }

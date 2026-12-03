@@ -1,7 +1,7 @@
 import { apiFetch } from "./api";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, FolderKanban, RefreshCw } from "lucide-react";
+import { ArrowUpRight, CheckCheck, FolderKanban, RefreshCw } from "lucide-react";
 
 type Dashboard = {
   summary: { totalTasks: number; completedTasks: number; inProgressTasks: number; activeProjects: number; assignedOpenTasks: number; completionRate: number };
@@ -30,6 +30,7 @@ export function WorkspaceDashboard({ workspace, myTasks = false }: {
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
+    setFailed(false);
     apiFetch(`/api/workspaces/${workspace.id}/dashboard`, { cache: "no-store", signal: controller.signal })
       .then(async response => {
         if (!response.ok) throw new Error("Dashboard unavailable");
@@ -40,9 +41,13 @@ export function WorkspaceDashboard({ workspace, myTasks = false }: {
     return () => controller.abort();
   }, [workspace.id, attempt]);
   const projectsPath = `/app/workspaces/${workspace.id}/projects`;
-  if (!data) return <section className="panel workspace-empty">
-    {failed ? <><p role="alert">Could not load your workspace dashboard.</p><button className="primary-button" onClick={() => setAttempt(value => value + 1)}>Try again</button></>
-      : <p role="status">Loading your workspace dashboard…</p>}
+  if (!data) return <section className="panel dashboard-state" aria-label="Workspace dashboard" aria-busy={loading}>
+    <div className="dashboard-state-icon" aria-hidden="true"><RefreshCw size={24} /></div>
+    {failed && !loading ? <>
+      <h1>Dashboard unavailable</h1><p role="alert">Could not load your workspace dashboard.</p>
+      <p>Your work is still saved. Check your connection and try again.</p>
+      <button className="primary-button" onClick={() => setAttempt(value => value + 1)}>Try again</button>
+    </> : <p role="status">Loading your workspace dashboard…</p>}
   </section>;
   const { summary, projects, assignedTasks } = data;
   const stats = [
@@ -68,7 +73,12 @@ export function WorkspaceDashboard({ workspace, myTasks = false }: {
               {task.dueDate && ` · Due ${task.dueDate.slice(0, 10)}`}</small></span>
             <span className={`priority ${task.priority.toLowerCase()}`}>{priorities[task.priority]}</span>
           </Link>
-        </li>)}</ul> : <p>No open tasks assigned to you.</p>}
+        </li>)}</ul> : <div className="dashboard-empty">
+          <div className="dashboard-state-icon" aria-hidden="true"><CheckCheck size={24} /></div>
+          <h3>No open tasks assigned to you.</h3>
+          <p>{summary.totalTasks ? "Browse your projects to pick up the next task." : "Add tasks to a project and assign them to yourself to see them here."}</p>
+          <Link className="project-secondary" to={projectsPath}>Browse projects <ArrowUpRight size={15} aria-hidden="true" /></Link>
+        </div>}
         {summary.assignedOpenTasks > assignedTasks.length && <p className="dashboard-caption">Showing the first 10 open tasks, ordered by due date.</p>}
       </section>
       {!myTasks && <section className="panel dashboard-section" aria-label="Active project list">
@@ -78,7 +88,12 @@ export function WorkspaceDashboard({ workspace, myTasks = false }: {
             <FolderKanban size={18} /><span><strong>{project.name}</strong><small>{project.completedCount} of {project.taskCount} tasks completed</small></span>
           </Link>
           <progress className="dashboard-progress" value={project.completedCount} max={project.taskCount || 1} aria-label={`Completion for ${project.name}`} />
-        </li>)}</ul> : <><p>No projects in this workspace yet.</p><Link className="project-back" to={projectsPath}>Open projects</Link></>}
+        </li>)}</ul> : <div className="dashboard-empty">
+          <div className="dashboard-state-icon" aria-hidden="true"><FolderKanban size={24} /></div>
+          <h3>No projects in this workspace yet.</h3>
+          <p>Give your next idea a home. Create a project, then organize the work into tasks.</p>
+          <Link className="primary-button" to={projectsPath}>Open projects <ArrowUpRight size={15} aria-hidden="true" /></Link>
+        </div>}
         {summary.activeProjects > projects.length && <p className="dashboard-caption">Showing the 8 most recently updated projects.</p>}
       </section>}
     </div>
