@@ -286,3 +286,35 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 
 /* Workspace text truncates on its own; allow the menu focus ring to remain visible. */
 .topbar-left { overflow: visible; }
+
+/* Keep task metadata readable in both compact board columns and wider lists. */
+.project-page-heading > h1 { min-width: 0; max-width: 100%; }
+.project-description, .project-feedback, .task-section > [role="status"], .project-collection-list strong { overflow-wrap: anywhere; }
+.project-description { max-width: 100%; }
+.task-section, .project-overview, .project-form, .project-form label { min-width: 0; }
+.board-card-list a { padding: .9rem; gap: .65rem; }
+.task-card-title { font-size: .9rem; line-height: 1.5; overflow-wrap: anywhere; }
+.task-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; min-width: 0; }
+.task-card-meta .priority { font-size: .7rem; line-height: 1.4; }
+.task-card-meta .priority.high { color: #924310; background: #fff0e5; }
+.task-card-meta .priority.medium { color: #3d4d91; background: #edf0ff; }
+.task-card-meta .priority.low { color: #19684e; background: #e6f7ef; }
+.task-assignee { display: flex; align-items: flex-start; gap: .35rem; min-width: 0; flex-basis: 100%; color: #657087; }
+.task-assignee > span { min-width: 0; overflow-wrap: anywhere; }
+.task-assignee svg, .task-card-due svg { flex-shrink: 0; margin-top: .15rem; }
+.task-card-meta .task-assignee, .task-card-due { font-size: .8rem; line-height: 1.5; }
+.task-card-due { display: flex; align-items: flex-start; gap: .35rem; color: #657087; }
+.task-card-due time { font-size: inherit; }
+.task-status-label { font-size: .75rem; font-weight: 650; color: #4b566d; }
+.board-card-status { justify-content: space-between; margin: 0 .9rem; padding: .65rem 0; border-top: 1px solid #ececf5; }
+.board-card-status select { min-height: 36px; font: inherit; }
+.task-list-view .task-assignee { flex-basis: auto; }
+.task-dialog-header h2 { min-width: 0; }
+.task-metadata dd { min-width: 0; overflow-wrap: anywhere; }
+.dark .task-assignee, .dark .task-card-due, .dark .task-status-label { color: #bac4d8; }
+.dark .board-card-status { border-color: #30394b; }
+.dark .task-card-meta .priority.high { color: #ffca9c; background: #493123; }
+.dark .task-card-meta .priority.medium { color: #c2ceff; background: #2d3555; }
+.dark .task-card-meta .priority.low { color: #9ae2c4; background: #233e35; }
+@media (max-width: 760px) { .board-card-status select { font-size: 16px; } }
+.project-form input, .project-form textarea, .task-form select { min-width: 0; width: 100%; max-width: 100%; }
