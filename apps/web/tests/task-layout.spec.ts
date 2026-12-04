@@ -1,0 +1,70 @@
+import { PrismaClient } from "@prisma/client";
+import bcrypt from "bcryptjs";
+import { randomUUID } from "node:crypto";
+import { expect, test } from "@playwright/test";
+
+test("long project and task details fit board, list and shareable panels", async ({ page, baseURL, isMobile }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const name = "Alexandra".repeat(8);
+  const title = "LongTaskTitle".repeat(9);
+  const projectName = "Project".repeat(14);
+  const description = `Release details\n\nhttps://example.test/${"long-path".repeat(25)}`;
+  const email = `${randomUUID()}@example.test`;
+  const prisma = new PrismaClient();
+  let userId: string;
+  try {
+    const user = await prisma.user.create({ data: { name, email, passwordHash: await bcrypt.hash("browser-test-password", 12) } });
+    userId = user.id;
+  } finally { await prisma.$disconnect(); }
+  const headers = { Origin: baseURL! };
+  expect((await page.request.post("/api/auth/login", { headers, data: { email, password: "browser-test-password" } })).status()).toBe(200);
+  const workspaceResponse = await page.request.post("/api/workspaces", { headers, data: { name: "Layout studio" } });
+  expect(workspaceResponse.status()).toBe(201);
+  const { workspace } = await workspaceResponse.json();
+  const projectResponse = await page.request.post(`/api/workspaces/${workspace.id}/projects`, { headers, data: { name: projectName, description } });
+  expect(projectResponse.status()).toBe(201);
+  const { project } = await projectResponse.json();
+  const path = `/app/workspaces/${workspace.id}/projects/${project.id}`;
+  const taskResponse = await page.request.post(path.replace("/app/", "/api/") + "/tasks", {
+    headers, data: { title, description, status: "TODO", priority: "HIGH", dueDate: "2027-01-15", assigneeId: userId },
+  });
+  expect(taskResponse.status()).toBe(201);
+  const { task } = await taskResponse.json();
+  if (isMobile) await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto(path);
+  const card = page.locator(".board-card").filter({ hasText: title });
+  await expect(card.getByText("High priority", { exact: true })).toBeVisible();
+  await expect(card.getByText(name, { exact: true })).toBeVisible();
+  await expect(card.getByText("Due 2027-01-15", { exact: true })).toBeVisible();
+  expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath("long-board.png"), fullPage: true });
+  await card.getByRole("link").click();
+  const panel = page.getByRole("dialog", { name: title, exact: true });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Close task panel" })).toBeInViewport();
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const heading = await panel.getByRole("heading", { name: title, exact: true }).boundingBox();
+  const close = await panel.getByRole("button", { name: "Close task panel" }).boundingBox();
+  expect(heading!.x + heading!.width).toBeLessThanOrEqual(close!.x);
+  await page.reload();
+  await expect(page).toHaveURL(new RegExp(`task=${task.id}`));
+  await expect(panel.getByText(description, { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Edit task", exact: true }).click();
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath("long-task-edit.png") });
+  await panel.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await expect(card.getByRole("link").getByText("To do", { exact: true })).toBeVisible();
+  await card.getByRole("combobox", { name: `Status for ${title}`, exact: true }).selectOption("IN_PROGRESS");
+  await expect(card.getByRole("link").getByText("In progress", { exact: true })).toBeVisible();
+  if (isMobile) await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("button", { name: "Toggle dark mode" }).click();
+  if (isMobile) await page.keyboard.press("Escape");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "List", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(card.getByRole("link").getByText("In progress", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath("long-list-dark.png"), fullPage: true });
+});

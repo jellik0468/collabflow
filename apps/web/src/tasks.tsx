@@ -2,7 +2,7 @@ import { apiFetch } from "./api";
 import { TaskComments } from "./comments";
 import { useProjectSync } from "./use-project-sync";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Plus, X } from "lucide-react";
+import { CalendarDays, Plus, UserRound, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 
 const statuses = { TODO: "To do", IN_PROGRESS: "In progress", DONE: "Done" };
@@ -139,9 +139,15 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
           event.dataTransfer.setData("text/plain", task.id);
           setDragging(task.id);
         }} onDragEnd={endDrag}>
-        <strong>{task.title}</strong>
-        <span>{listView && `${statuses[task.status]} · `}{priorities[task.priority]} priority · {person(task)}</span>
-        {task.dueDate && <time dateTime={task.dueDate.slice(0, 10)}>{task.dueDate.slice(0, 10)}</time>}
+        <strong className="task-card-title">{task.title}</strong>
+        <span className="task-card-meta">
+          {listView && <span className="task-status-label">{statuses[task.status]}</span>}
+          <span className={`priority ${task.priority.toLowerCase()}`}>{priorities[task.priority]} priority</span>
+          <span className="task-assignee"><UserRound size={14} aria-hidden="true" /><span>{person(task)}</span></span>
+        </span>
+        {task.dueDate && <span className="task-card-due"><CalendarDays size={14} aria-hidden="true" />
+          <time dateTime={task.dueDate.slice(0, 10)}>Due {task.dueDate.slice(0, 10)}</time>
+        </span>}
       </Link>
       {!archived && <label className="board-card-status">Status
         <select id={`task-status-${task.id}`} aria-label={`Status for ${task.title}`} value={task.status} disabled={moving.has(task.id)}
@@ -173,7 +179,7 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
       </div>
       <p>{tasks.length ? Math.round(tasks.filter(task => task.status === "DONE").length / tasks.length * 100) : 0}% complete</p>
       <progress className="dashboard-progress" value={tasks.filter(task => task.status === "DONE").length} max={tasks.length || 1} aria-label="Project completion" />
-    </section> : listView ? <ul className="task-list board-card-list">{tasks.map(task => taskCard(task, false))}</ul>
+    </section> : listView ? <ul className="task-list task-list-view board-card-list">{tasks.map(task => taskCard(task, false))}</ul>
       : <div className="project-board" aria-label="Kanban board">
         {lanes.map(([status, label]) => {
           const laneTasks = tasks.filter(task => task.status === status);
