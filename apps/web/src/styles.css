@@ -318,3 +318,26 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .dark .task-card-meta .priority.low { color: #9ae2c4; background: #233e35; }
 @media (max-width: 760px) { .board-card-status select { font-size: 16px; } }
 .project-form input, .project-form textarea, .task-form select { min-width: 0; width: 100%; max-width: 100%; }
+
+/* Keep unread counts within the hit target, away from neighbouring toolbar actions. */
+.notification-bell { width: 44px; height: 44px; min-width: 44px; padding: .5rem; }
+.notification-bell > span { top: 0; right: 0; min-width: 1.1rem; padding: .1rem .25rem; line-height: 1.2; }
+.notification-inbox { gap: 1rem; }
+.notification-list { display: grid; gap: .75rem; margin: 0; }
+.notification-list li { display: grid; gap: .75rem; min-width: 0; padding: 1rem; border: 1px solid #e4e6f0; border-radius: .75rem; background: #fafbfe; }
+.notification-list li[data-unread="true"] { border-left: 3px solid #7160d8; background: #f6f4ff; }
+.notification-list p { margin: 0; min-width: 0; line-height: 1.6; }
+.notification-list .project-back { text-decoration: none; }
+.notification-list .project-back:hover { text-decoration: underline; text-underline-offset: .2em; }
+.notification-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; min-width: 0; }
+.notification-meta time { font-size: .75rem; color: #657087; }
+.notification-meta button { font-size: .8rem; }
+.notification-read { display: inline-flex; align-items: center; gap: .3rem; font-size: .8rem; color: #526078; }
+.notification-empty { display: grid; justify-items: center; gap: .75rem; width: 100%; padding: 2rem 1rem; text-align: center; }
+.notification-empty h2 { font-size: 1.1rem; font-weight: 700; }
+.notification-empty p { margin: 0; max-width: 38ch; color: #657087; }
+.notification-feedback { display: grid; justify-items: start; gap: .75rem; width: 100%; }
+.notification-feedback p { margin: 0; }
+.dark .notification-list li { background: #1d2536; border-color: #424c64; }
+.dark .notification-list li[data-unread="true"] { background: #27243e; border-left-color: #b6a7ff; }
+.dark .notification-meta time, .dark .notification-read, .dark .notification-empty p { color: #b8c1d3; }

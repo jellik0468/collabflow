@@ -1,6 +1,6 @@
 import { apiFetch } from "./api";
 import { useCallback, useEffect, useState } from "react";
-import { Bell } from "lucide-react";
+import { Bell, Check, RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
 
 type Notice = { id: string; message: string; href: string | null; readAt: string | null; createdAt: string };
@@ -29,6 +29,8 @@ export function useNotifications() {
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
+    setFailed(false);
+    setError("");
     async function fetchPage(cursor?: string): Promise<Inbox> {
       const response = await apiFetch(`/api/notifications${cursor ? `?before=${encodeURIComponent(cursor)}` : ""}`, { cache: "no-store", signal: controller.signal });
       if (!response.ok) throw new Error("Could not load notifications.");
@@ -42,7 +44,7 @@ export function useNotifications() {
       }
       if (!controller.signal.aborted) { setData(inbox); setFailed(false); }
     }
-    load().catch(() => { if (!controller.signal.aborted) { setData(null); setFailed(true); } })
+    load().catch(() => { if (!controller.signal.aborted) { setFailed(true); } })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [attempt, pages]);
@@ -66,25 +68,36 @@ export function useNotifications() {
 
 export function NotificationBell({ inbox }: { inbox: ReturnType<typeof useNotifications> }) {
   const unread = inbox.data?.unread;
-  return <Link to="/app/notifications" className="notification-bell" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}>
+  return <Link to="/app/notifications" className="icon-button notification-bell" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}>
     <Bell size={19} />
     {Boolean(unread) && <span aria-hidden="true">{unread! > 99 ? "99+" : unread}</span>}
   </Link>;
 }
 
 export function NotificationInbox({ inbox }: { inbox: ReturnType<typeof useNotifications> }) {
-  return <section className="panel workspace-empty" aria-labelledby="notifications-title">
+  return <section className="panel workspace-empty notification-inbox" aria-labelledby="notifications-title">
     <div className="project-page-heading"><h1 id="notifications-title">Notifications</h1>
-      <button className="project-secondary" disabled={inbox.loading} onClick={inbox.refresh}>Refresh notifications</button></div>
+      <button className="project-secondary" disabled={inbox.loading} onClick={inbox.refresh}><RefreshCw size={16} aria-hidden="true" />{inbox.loading && inbox.data ? "Refreshing…" : "Refresh notifications"}</button></div>
     {inbox.error && <p role="alert">{inbox.error}</p>}
-    {inbox.failed ? <><p role="alert">Could not load notifications.</p><button className="primary-button" onClick={inbox.refresh}>Try again</button></>
-      : !inbox.data ? <p role="status">Loading notifications…</p> : <>
+    {inbox.failed && <div className="notification-feedback">
+      <p role="alert">Could not load notifications.</p>
+      {inbox.data && <p>Showing notifications from the last successful update.</p>}
+      <button className="primary-button" disabled={inbox.loading} onClick={inbox.refresh}>Try again</button>
+    </div>}
+    {inbox.loading && inbox.data && <p role="status">Refreshing notifications…</p>}
+    {!inbox.data ? !inbox.failed && <p role="status">Loading notifications…</p> : <>
         <p role="status">{inbox.data.unread} unread</p>
-        {inbox.data.notifications.length ? <ol className="notification-list">{inbox.data.notifications.map(notice => <li key={notice.id}>
+        {inbox.data.notifications.length ? <ol className="notification-list">{inbox.data.notifications.map(notice => <li key={notice.id} data-unread={!notice.readAt}>
           <p>{notice.href ? <Link className="project-back" to={notice.href}>{notice.message}</Link> : notice.message}</p>
-          <time dateTime={notice.createdAt}>{new Date(notice.createdAt).toLocaleString()}</time>
-          {!notice.readAt ? <button className="project-secondary" disabled={inbox.pending.has(notice.id)} onClick={() => void inbox.markRead(notice.id)}>Mark as read</button> : <span>Read</span>}
-        </li>)}</ol> : <p>No notifications yet.</p>}
+          <div className="notification-meta"><time dateTime={notice.createdAt}>{new Date(notice.createdAt).toLocaleString()}</time>
+          {!notice.readAt ? <button className="project-secondary" disabled={inbox.pending.has(notice.id)} onClick={() => void inbox.markRead(notice.id)}>{inbox.pending.has(notice.id) ? "Marking as read…" : "Mark as read"}</button>
+            : <span className="notification-read"><Check size={14} aria-hidden="true" />Read</span>}
+          </div>
+        </li>)}</ol> : <div className="notification-empty">
+          <div className="dashboard-state-icon" aria-hidden="true"><Bell size={24} /></div>
+          <h2>You're all caught up</h2><p>No notifications yet.</p>
+          <p>Task assignments and workspace invitations will appear here.</p>
+        </div>}
         {inbox.data.nextCursor && <button className="project-secondary" disabled={inbox.loading} onClick={inbox.loadOlder}>Load older notifications</button>}
       </>}
   </section>;
