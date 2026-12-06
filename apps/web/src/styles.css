@@ -341,3 +341,17 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .dark .notification-list li { background: #1d2536; border-color: #424c64; }
 .dark .notification-list li[data-unread="true"] { background: #27243e; border-left-color: #b6a7ff; }
 .dark .notification-meta time, .dark .notification-read, .dark .notification-empty p { color: #b8c1d3; }
+
+.comment-form, .invitation-form { padding: 1rem; border: 1px solid #e4e6f0; border-radius: .75rem; background: #fafbfe; }
+.invitation-form h2 { font-size: 1.1rem; font-weight: 700; }
+.form-hint { font-size: .8rem; line-height: 1.6; color: #626c80; margin: 0; }
+.form-success { padding: .75rem 1rem; border: 1px solid #b8ddcd; border-radius: .65rem; background: #effaf4; color: #24664b; font-size: .875rem; overflow-wrap: anywhere; }
+.comment-form .primary-button, .invitation-form .primary-button { justify-self: start; }
+.comment-confirm { padding: .75rem; border: 1px solid #e5dbea; border-radius: .6rem; background: #faf6fc; }
+.comment-confirm p { margin: 0 0 .5rem; }
+.comment-load-feedback { display: grid; gap: .65rem; justify-items: start; font-size: .85rem; }
+.comment-byline > strong { min-width: 0; overflow-wrap: anywhere; }
+.dark .comment-form, .dark .invitation-form { background: #1d2536; border-color: #424c64; }
+.dark .form-hint { color: #b8c1d3; }
+.dark .form-success { color: #a6e4c4; background: #233e35; border-color: #3d6556; }
+.dark .comment-confirm { background: #30283e; border-color: #51425f; }

@@ -1,5 +1,5 @@
 import { apiFetch } from "./api";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useProjectSync } from "./use-project-sync";
 
 type Comment = { id: string; body: string; createdAt: string; author: { id: string; name: string } };
@@ -23,7 +23,9 @@ export function TaskComments({ workspaceId, projectId, taskId, archived }: {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [body, setBody] = useState("");
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<"post" | "delete" | null>(null);
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  const hintId = useId();
   const [confirming, setConfirming] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -33,6 +35,7 @@ export function TaskComments({ workspaceId, projectId, taskId, archived }: {
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
+    setLoadError(false);
     async function load() {
       let result: CommentPage = await commentRequest(endpoint, { signal: controller.signal });
       for (let page = 1; page < pages && result.nextCursor; page++) {
@@ -41,64 +44,73 @@ export function TaskComments({ workspaceId, projectId, taskId, archived }: {
       }
       if (!controller.signal.aborted) { setData(result); setLoadError(false); }
     }
-    load().catch(() => { if (!controller.signal.aborted) { setLoadError(true); setData(null); } })
+    load().catch(() => { if (!controller.signal.aborted) { setLoadError(true); } })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [endpoint, pages, attempt]);
+
+  useEffect(() => {
+    if (!pending && notice === "Comment added.") textarea.current?.focus();
+  }, [pending, notice]);
 
   async function post(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
     if (!body.trim()) { setError("Enter a comment."); return; }
-    setPending(true);
+    setPending("post");
     setError("");
     setNotice("");
     try {
-      await commentRequest(endpoint, {
+      const { comment } = await commentRequest<{ comment: Comment }>(endpoint, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ body }),
       });
+      setData(current => current && ({ ...current, comments: current.comments.some(item => item.id === comment.id) ? current.comments : [...current.comments, comment] }));
       setBody("");
       setNotice("Comment added.");
       refresh();
     } catch (error) { setError(error instanceof Error ? error.message : "Could not post comment."); }
-    finally { setPending(false); }
+    finally { setPending(null); }
   }
 
   async function remove(id: string) {
     if (pending) return;
-    setPending(true);
+    setPending("delete");
     setError("");
     setNotice("");
     try {
       await commentRequest(`${endpoint}/${id}`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: "{}" });
+      setData(current => current && ({ ...current, comments: current.comments.filter(item => item.id !== id) }));
       setConfirming(null);
       setNotice("Comment deleted.");
       refresh();
     } catch (error) { setError(error instanceof Error ? error.message : "Could not delete comment."); }
-    finally { setPending(false); }
+    finally { setPending(null); }
   }
 
   return <section className="task-comments" aria-labelledby="task-comments-title">
     <h3 id="task-comments-title">Comments</h3>
-    {loadError ? <><p role="alert">Could not load comments.</p><button className="project-secondary" onClick={refresh}>Retry comments</button></>
-      : !data ? <p role="status">Loading comments…</p> : <>
+    {loadError && <div className="comment-load-feedback"><p role="alert">Could not load comments.</p>
+      {data && <p>Showing the last loaded conversation. Your draft is still in the form.</p>}
+      <button className="project-secondary" disabled={loading} onClick={refresh}>Retry comments</button></div>}
+    {!data ? !loadError && <p role="status">Loading comments…</p> : <>
         {data.nextCursor && <button className="project-secondary" disabled={loading} onClick={() => setPages(value => value + 1)}>Load older comments</button>}
         {data.comments.length ? <ol className="comment-list">{data.comments.map(comment => <li key={comment.id}>
           <div className="comment-byline"><strong>{comment.author.name}</strong><time dateTime={comment.createdAt}>{new Date(comment.createdAt).toLocaleString()}</time></div>
           <p className="comment-body">{comment.body}</p>
           {!archived && comment.author.id === data.viewerId && (confirming === comment.id
             ? <div className="comment-confirm"><p>Delete this comment?</p><div className="project-actions">
-              <button className="project-secondary" disabled={pending} onClick={() => remove(comment.id)}>Confirm comment deletion</button>
-              <button className="project-secondary" disabled={pending} onClick={() => setConfirming(null)}>Cancel</button>
+              <button className="project-secondary" disabled={Boolean(pending)} onClick={() => remove(comment.id)}>{pending === "delete" ? "Deleting…" : "Confirm comment deletion"}</button>
+              <button className="project-secondary" disabled={Boolean(pending)} onClick={() => setConfirming(null)}>Cancel</button>
             </div></div>
-            : <button className="project-secondary" disabled={pending} onClick={() => { setError(""); setConfirming(comment.id); }}>Delete comment</button>)}
+            : <button className="project-secondary" disabled={Boolean(pending)} onClick={() => { setError(""); setConfirming(comment.id); }}>Delete comment</button>)}
         </li>)}</ol> : <p>No comments yet.</p>}
       </>}
     {error && <p role="alert">{error}</p>}
-    {notice && <p role="status">{notice}</p>}
-    {!archived && <form className="project-form" onSubmit={post}>
-      <label>Add a comment<textarea value={body} onChange={event => setBody(event.target.value)} required maxLength={2000} rows={3} disabled={pending} /></label>
-      <button className="primary-button" disabled={pending}>{pending ? "Saving…" : "Post comment"}</button>
+    {notice && <p className="form-success" role="status">{notice}</p>}
+    {!archived && <form className="project-form comment-form" onSubmit={post} aria-busy={pending === "post"}>
+      <label>Add a comment<textarea ref={textarea} aria-describedby={hintId} value={body} onChange={event => setBody(event.target.value)} required maxLength={2000} rows={3} disabled={Boolean(pending)} /></label>
+      <small id={hintId} className="form-hint">{body.length.toLocaleString()} / 2,000 characters. If posting fails, your text stays in this form.</small>
+      <button className="primary-button" disabled={Boolean(pending) || !body.trim()}>{pending === "post" ? "Posting…" : "Post comment"}</button>
     </form>}
     {archived && <p>Comments are read-only in archived projects.</p>}
   </section>;
