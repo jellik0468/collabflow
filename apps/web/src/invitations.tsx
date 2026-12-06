@@ -1,5 +1,5 @@
 import { apiFetch } from "./api";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import type { User } from "./auth";
 
@@ -17,6 +17,9 @@ export function WorkspaceMembers({ workspace }: { workspace: { id: string; name:
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const emailInput = useRef<HTMLInputElement>(null);
+  const invitationHintId = useId();
+  useEffect(() => { if (!pending && notice === "Invitation sent.") emailInput.current?.focus(); }, [pending, notice]);
   useEffect(() => {
     const controller = new AbortController();
     api<{ members: (User & { role: string })[] }>(`/api/workspaces/${workspace.id}/members`, { signal: controller.signal })
@@ -48,12 +51,12 @@ export function WorkspaceMembers({ workspace }: { workspace: { id: string; name:
         : <ul className="member-list">{members.map(member => <li key={member.id}>
           <span><strong>{member.name}</strong><small>{member.email}</small></span><span>{member.role === "OWNER" ? "Owner" : "Member"}</span>
         </li>)}</ul>}
-    {workspace.role === "OWNER" && <form className="project-form" onSubmit={invite}>
+    {workspace.role === "OWNER" && <form className="project-form invitation-form" onSubmit={invite} aria-busy={pending}>
       <h2>Invite a teammate</h2>
-      <label>Email address<input type="email" name="email" required maxLength={254} disabled={pending} /></label>
-      <p>Invited teammates join as members. Invitations expire after seven days.</p>
+      <label>Email address<input ref={emailInput} aria-describedby={invitationHintId} autoComplete="email" spellCheck={false} type="email" name="email" required maxLength={254} disabled={pending} /></label>
+      <p id={invitationHintId} className="form-hint">Invited teammates join as members. Invitations expire after seven days.</p>
       {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
+      {notice && <p className="form-success" role="status">{notice}</p>}
       <button className="primary-button" disabled={pending}>{pending ? "Sending…" : "Send invitation"}</button>
     </form>}
   </section>;
