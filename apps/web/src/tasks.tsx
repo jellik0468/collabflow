@@ -1,7 +1,7 @@
 import { apiFetch } from "./api";
 import { TaskComments } from "./comments";
 import { useProjectSync } from "./use-project-sync";
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { CalendarDays, Plus, UserRound, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -32,6 +32,7 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
   workspaceId: string; projectId: string; archived: boolean; canDelete: boolean;
 }) {
   const [params, setParams] = useSearchParams();
+  const taskHeading = useRef<HTMLHeadingElement>(null);
   const selected = params.get("task");
   const creating = params.get("newTask") === "1" && !archived && !selected;
   const [data, setData] = useState<TaskData | null>(null);
@@ -159,7 +160,7 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
   }
 
   return <section className="panel task-section" aria-label="Project tasks">
-    <div className="project-page-heading"><h2>Tasks</h2>
+    <div className="project-page-heading"><h2 ref={taskHeading} tabIndex={-1}>Tasks</h2>
       {!archived && <button className="primary-button" onClick={() => setParams(taskParams(undefined, true))}><Plus size={16} /> New task</button>}
     </div>
     <div className="board-view-switch" role="group" aria-label="Task view">
@@ -209,7 +210,7 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
         })}
       </div>}
     {(creating || selected) && <TaskPanel key={active?.id ?? selected ?? "new"}
-      title={active?.title ?? (creating ? "New task" : "Task unavailable")} onClose={close}>
+      title={active?.title ?? (creating ? "New task" : "Task unavailable")} onClose={close} fallbackFocusRef={taskHeading}>
       {active || creating
         ? <TaskDetails task={active} assignees={assignees} assignee={active ? person(active) : ""} archived={archived}
             canDelete={canDelete} onSave={async fields => {
@@ -223,13 +224,21 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
   </section>;
 }
 
-function TaskPanel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+function TaskPanel({ title, onClose, children, fallbackFocusRef }: {
+  title: string; onClose: () => void; children: ReactNode; fallbackFocusRef: RefObject<HTMLHeadingElement>;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const element = dialog.current;
+    const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+      ? document.activeElement : null;
     element?.showModal();
-    return () => element?.close();
-  }, []);
+    return () => {
+      element?.close();
+      const target = opener?.isConnected && !element?.contains(opener) ? opener : fallbackFocusRef.current;
+      if (target?.isConnected) target.focus({ preventScroll: target === opener });
+    };
+  }, [fallbackFocusRef]);
   return <dialog ref={dialog} className="task-dialog" aria-labelledby="real-task-title"
     onCancel={event => { event.preventDefault(); onClose(); }}>
     <div className="task-dialog-header">

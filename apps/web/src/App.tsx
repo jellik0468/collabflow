@@ -1,3 +1,4 @@
+import { useMobileNavigation } from "./use-mobile-navigation";
 import { WorkspaceSearch, WorkspaceSearchButton } from "./search";
 import { useNotifications, NotificationBell, NotificationInbox } from "./notifications";
 import { AcceptInvitation, WorkspaceMembers } from "./invitations";
@@ -5,7 +6,7 @@ import { WorkspaceDashboard } from "./dashboard";
 import { WorkspaceProjects } from "./projects";
 import { useWorkspaces, WorkspaceSwitcher } from "./workspaces";
 import { AuthPage, RequireSession, SignOut, useSession, type User } from "./auth";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, matchPath, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Command, FolderKanban, LayoutDashboard, ListTodo, Menu, Moon, Plus, Settings, Sun, Users, X } from "lucide-react";
 
@@ -26,23 +27,15 @@ function AppShell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
   const [mobileNav, setMobileNav] = useState(false);
   const [createRequest, setCreateRequest] = useState(0);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
+  const main = useRef<HTMLElement>(null);
+  const closeMobileNav = useCallback(() => setMobileNav(false), []);
+  const isMobile = useMobileNavigation(mobileNav, closeMobileNav, sidebar, main, menuButton);
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
     localStorage.setItem("collabflow-theme", dark ? "dark" : "light");
   }, [dark]);
-  useEffect(() => {
-    if (!mobileNav) return;
-    const previous = document.body.style.overflow;
-    if (window.matchMedia("(max-width: 760px)").matches) document.body.style.overflow = "hidden";
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { setMobileNav(false); menuButton.current?.focus(); }
-    };
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.body.style.overflow = previous;
-      document.removeEventListener("keydown", escape);
-    };
-  }, [mobileNav]);
+
 
   const projectsPath = activeWorkspace ? `/app/workspaces/${activeWorkspace.id}/projects` : "";
   const navItems = [
@@ -59,7 +52,7 @@ function AppShell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
     : navItems.find(item => item.to === location.pathname)?.name ?? "Page unavailable";
 
   function startWorkspace() {
-    setMobileNav(true);
+    if (isMobile) setMobileNav(true);
     setCreateRequest(value => value + 1);
   }
 
@@ -99,7 +92,9 @@ function AppShell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
   }
 
   return <div className="app">
-    <aside id="app-sidebar" className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
+    <aside ref={sidebar} id="app-sidebar" role={mobileNav && isMobile ? "dialog" : undefined}
+      aria-modal={mobileNav && isMobile ? true : undefined} aria-label={mobileNav && isMobile ? "Workspace menu" : undefined}
+      tabIndex={mobileNav && isMobile ? -1 : undefined} className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
       <div className="brand"><div className="brand-mark"><Command size={19} /></div><span>collab<span className="brand-accent">flow</span></span>
         <button className="icon-button mobile-menu" aria-label="Close navigation" onClick={() => setMobileNav(false)}><X size={18} /></button>
       </div>
@@ -124,8 +119,8 @@ function AppShell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
         </div>
       </div>
     </aside>
-    {mobileNav && <button className="mobile-backdrop" aria-label="Close menu" onClick={() => setMobileNav(false)} />}
-    <main className="main">
+    {mobileNav && isMobile && <button className="mobile-backdrop" aria-label="Close menu" onClick={() => setMobileNav(false)} />}
+    <main ref={main} className="main">
       <header className="topbar"><div className="topbar-left">
         <button ref={menuButton} className="icon-button mobile-menu" aria-controls="app-sidebar" aria-expanded={mobileNav}
           onClick={() => setMobileNav(true)} aria-label="Open menu"><Menu size={20} /></button>
