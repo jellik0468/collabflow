@@ -31,7 +31,7 @@ export function WorkspaceSearchButton({ workspace }: { workspace: Workspace }) {
   }
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && !document.querySelector("dialog[open]")) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && !document.querySelector('dialog[open], [aria-modal="true"]')) {
         event.preventDefault();
         openSearch();
       }
