@@ -49,7 +49,7 @@ test("mobile navigation contains focus, blocks background shortcuts and adapts t
   await menu.click();
   await page.getByRole("link", { name: "Projects", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();
-  await expect(menu).toBeFocused();
+  await expect(page.getByRole("region", { name: "Projects content", exact: true })).toBeFocused();
   await menu.click();
   await page.setViewportSize({ width: 1280, height: 720 });
   await expect(page.getByRole("dialog", { name: "Workspace menu", exact: true })).toHaveCount(0);

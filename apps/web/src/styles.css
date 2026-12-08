@@ -355,3 +355,8 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .dark .form-hint { color: #b8c1d3; }
 .dark .form-success { color: #a6e4c4; background: #233e35; border-color: #3d6556; }
 .dark .comment-confirm { background: #30283e; border-color: #51425f; }
+
+.skip-link { position: fixed; z-index: 100; top: .75rem; left: .75rem; transform: translateY(calc(-100% - 1rem)); padding: .7rem 1rem; border: 1px solid #6155e8; border-radius: .6rem; background: #fff; color: #4435a2; font-size: .875rem; font-weight: 700; box-shadow: 0 4px 18px #171b3422; }
+.skip-link:focus { transform: none; }
+.page:focus-visible { outline-offset: -4px; }
+.dark .skip-link { background: #222a3c; color: #e1d9ff; border-color: #a99af3; }

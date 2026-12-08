@@ -1,3 +1,4 @@
+import { PageContent } from "./page-content";
 import { useMobileNavigation } from "./use-mobile-navigation";
 import { WorkspaceSearch, WorkspaceSearchButton } from "./search";
 import { useNotifications, NotificationBell, NotificationInbox } from "./notifications";
@@ -92,6 +93,10 @@ function AppShell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
   }
 
   return <div className="app">
+    <a className="skip-link" href="#page-content" onClick={event => {
+      event.preventDefault();
+      document.getElementById("page-content")?.focus();
+    }}>Skip to content</a>
     <aside ref={sidebar} id="app-sidebar" role={mobileNav && isMobile ? "dialog" : undefined}
       aria-modal={mobileNav && isMobile ? true : undefined} aria-label={mobileNav && isMobile ? "Workspace menu" : undefined}
       tabIndex={mobileNav && isMobile ? -1 : undefined} className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
@@ -101,6 +106,7 @@ function AppShell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
       <WorkspaceSwitcher state={{ ...workspaces, active: activeWorkspace }} createRequest={createRequest} onSwitch={() => navigate("/app")} />
       <div className="nav-caption">WORKSPACE</div>
       <nav aria-label="Workspace navigation">{navItems.map(item => <Link key={item.to} className={`nav-item ${location.pathname === item.to || (item.to === projectsPath && projectRoute) ? "active" : ""}`}
+        aria-current={location.pathname === item.to || (item.to === projectsPath && projectRoute) ? "page" : undefined}
         to={item.to} onClick={() => {
           if (activeWorkspace && !item.to.startsWith("/app/workspaces/")) workspaces.selectWorkspace(activeWorkspace.id);
           setMobileNav(false);
@@ -126,7 +132,7 @@ function AppShell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
           onClick={() => setMobileNav(true)} aria-label="Open menu"><Menu size={20} /></button>
         <span className="topbar-workspace" title={activeWorkspace?.name}>{activeWorkspace?.name ?? "CollabFlow"}</span><span className="slash">/</span><strong>{section}</strong>
       </div><div className="topbar-actions">{activeWorkspace && <WorkspaceSearchButton key={activeWorkspace.id} workspace={activeWorkspace} />}<NotificationBell inbox={inbox} /><span className="top-avatar">{initials}</span></div></header>
-      <div className="page">{content()}</div>
+      <PageContent label={section}>{content()}</PageContent>
     </main>
   </div>;
 }
