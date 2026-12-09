@@ -1,3 +1,4 @@
+import { AccountSettings } from "./settings";
 import { PageContent } from "./page-content";
 import { useMobileNavigation } from "./use-mobile-navigation";
 import { WorkspaceSearch, WorkspaceSearchButton } from "./search";
@@ -59,16 +60,7 @@ function AppShell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
 
   function content() {
     if (location.pathname === "/app/notifications") return <NotificationInbox inbox={inbox} />;
-    if (location.pathname === "/app/settings") return <section className="panel workspace-empty">
-      <h1>Settings</h1>
-      <h2>Account</h2><p>{user.name}</p><p>{user.email}</p>
-      <h2>Appearance</h2>
-      <label className="theme-setting">Theme
-        <select value={dark ? "dark" : "light"} onChange={event => setDark(event.target.value === "dark")}>
-          <option value="light">Light</option><option value="dark">Dark</option>
-        </select>
-      </label>
-    </section>;
+    if (location.pathname === "/app/settings") return <AccountSettings user={user} dark={dark} onThemeChange={setDark} />;
     if (workspaces.loading) return <p role="status">Loading workspace…</p>;
     if (workspaces.error) return <section className="panel workspace-empty">
       <p role="alert">Could not load your workspaces.</p><button className="primary-button" onClick={workspaces.retry}>Retry loading</button>
