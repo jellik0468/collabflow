@@ -100,14 +100,14 @@ test("automatic recovery clears stale errors and denied workspace access clears 
     if (status) await route.fulfill({ status, contentType: "application/json", body: "{}" });
     else await route.continue();
   });
-  await page.getByRole("button", { name: "Refresh projects", exact: true }).click();
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(page.getByRole("alert")).toHaveText("Could not refresh projects.");
   status = 0;
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Client launch", exact: true })).toBeVisible();
   status = 403;
-  await page.getByRole("button", { name: "Refresh projects", exact: true }).click();
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(page.getByRole("heading", { name: "Projects unavailable" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Client launch", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Edit project", exact: true })).toHaveCount(0);
