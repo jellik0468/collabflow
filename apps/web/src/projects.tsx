@@ -2,16 +2,20 @@ import { apiFetch } from "./api";
 import { useProjectSync } from "./use-project-sync";
 import { ProjectTasks } from "./tasks";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Archive, FolderKanban, Plus } from "lucide-react";
+import { Archive, FolderKanban, Plus, RefreshCw } from "lucide-react";
 import { Link, matchPath, useLocation, useNavigate } from "react-router-dom";
 
 type Project = { id: string; name: string; description: string; archivedAt: string | null };
 type Workspace = { id: string; name: string; role: "OWNER" | "MEMBER" };
 
+class ProjectRequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
 async function projectRequest<T>(workspaceId: string, path = "", options?: RequestInit): Promise<T> {
   const response = await apiFetch(`/api/workspaces/${workspaceId}/projects${path}`, { cache: "no-store", ...options });
   const data = await response.json().catch(() => null);
-  if (!response.ok || !data) throw new Error(data?.error ?? "Could not load projects. Try again.");
+  if (!response.ok || !data) throw new ProjectRequestError(data?.error ?? "Could not load projects. Try again.", response.status);
   return data;
 }
 
@@ -22,6 +26,7 @@ export function WorkspaceProjects({ workspace }: { workspace: Workspace }) {
   const projectId = matchPath(`${basePath}/:projectId`, location.pathname)?.params.projectId;
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const [message, setMessage] = useState("");
   const refreshProject = useCallback(() => setAttempt(value => value + 1), []);
@@ -30,9 +35,15 @@ export function WorkspaceProjects({ workspace }: { workspace: Workspace }) {
 
   useEffect(() => {
     const controller = new AbortController();
+    setLoading(true);
     projectRequest<{ projects: Project[] }>(workspace.id, "", { signal: controller.signal })
-      .then(data => { if (!controller.signal.aborted) setProjects(data.projects); })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+      .then(data => { if (!controller.signal.aborted) { setProjects(data.projects); setFailed(false); } })
+      .catch(error => {
+        if (controller.signal.aborted) return;
+        if (error instanceof ProjectRequestError && [401, 403, 404].includes(error.status)) setProjects(null);
+        setFailed(true);
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [attempt, workspace.id]);
 
@@ -58,16 +69,24 @@ export function WorkspaceProjects({ workspace }: { workspace: Workspace }) {
     navigate(basePath);
   }
 
-  if (failed) return <section className="panel workspace-empty">
-    <p role="alert">Could not load projects.</p>
-    <button className="primary-button" onClick={() => { setFailed(false); setAttempt(value => value + 1); }}>Try again</button>
+  if (!projects) return <section className="panel project-load-state" aria-label="Projects" aria-busy={loading}>
+    <span className="project-load-icon" aria-hidden="true"><FolderKanban size={24} /></span>
+    {failed && !loading ? <>
+      <h1>Projects unavailable</h1><p role="alert">Could not load projects.</p>
+      <p>Check your connection and workspace access, then try again.</p>
+      <button className="primary-button" onClick={refreshProject}>Try again</button>
+    </> : <><h1>Projects</h1><p role="status">Loading projects…</p></>}
   </section>;
-  if (!projects) return <p role="status">Loading projects…</p>;
 
   const project = projects.find(item => item.id === projectId);
   const active = projects.filter(item => !item.archivedAt);
   const archived = projects.filter(item => item.archivedAt);
   return <>
+    <div className={`project-refresh ${failed ? "project-refresh-failed" : ""}`}>
+      <div>{failed ? <><p role="alert">Could not refresh projects.</p><p>Showing projects from the last successful update. Your open drafts are still here.</p></>
+        : <p role="status">{loading ? "Refreshing projects…" : "Projects are up to date."}</p>}</div>
+      <button className="project-secondary" aria-disabled={loading} onClick={() => { if (!loading) refreshProject(); }}><RefreshCw size={15} aria-hidden="true" />{loading ? "Refreshing…" : failed ? "Try again" : "Refresh projects"}</button>
+    </div>
     {message && <p className="project-feedback" role="status">{message}</p>}
     {projectId ? project
       ? <ProjectDetails key={project.id} project={project} workspaceId={workspace.id} basePath={basePath} canManage={canManage} onSave={save} onArchive={archive} />
