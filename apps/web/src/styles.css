@@ -399,3 +399,24 @@ button:disabled { cursor: not-allowed; opacity: .6; }
   .settings-theme-row select { width: 100%; font-size: 16px; }
   .settings-preview-swatches { display: none; }
 }
+
+.project-load-state { display: grid; justify-items: start; gap: .85rem; padding: clamp(1.5rem, 4vw, 2.5rem); }
+.project-load-state h1 { margin: 0; font-size: clamp(1.5rem, 4vw, 2rem); font-weight: 700; }
+.project-load-state p { margin: 0; color: #697387; font-size: .875rem; line-height: 1.6; }
+.project-load-icon { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: .9rem; background: #f0efff; color: #6155e8; }
+.project-refresh { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.project-refresh > div { min-width: 0; }
+.project-refresh p { margin: 0; color: #697387; font-size: .8125rem; line-height: 1.6; }
+.project-refresh .project-secondary { flex-shrink: 0; min-height: 44px; }
+.project-refresh-failed { padding: 1rem; background: #fff8ed; border: 1px solid #e6cb99; border-radius: .8rem; }
+.project-refresh-failed p { color: #77511c; }
+.page .project-refresh-failed [role="alert"] { padding: 0; margin-bottom: .2rem; border: 0; background: transparent; color: #77511c; font-weight: 700; }
+.dark .project-load-state p, .dark .project-refresh p { color: #b8c1d3; }
+.dark .project-load-icon { background: #302a58; color: #c5baff; }
+.dark .project-refresh-failed { background: #342e23; border-color: #6d5833; }
+.dark .project-refresh-failed p, .dark .page .project-refresh-failed [role="alert"] { color: #f4d79f; }
+@media (max-width: 600px) {
+  .project-refresh { align-items: flex-start; flex-direction: column; gap: .65rem; }
+}
+
+.project-refresh .project-secondary[aria-disabled="true"] { opacity: .6; cursor: wait; }
