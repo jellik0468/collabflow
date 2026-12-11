@@ -2,7 +2,7 @@ import { apiFetch } from "./api";
 import { TaskComments } from "./comments";
 import { useProjectSync } from "./use-project-sync";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
-import { CalendarDays, Plus, UserRound, X } from "lucide-react";
+import { CalendarDays, Plus, RefreshCw, UserRound, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 
 const statuses = { TODO: "To do", IN_PROGRESS: "In progress", DONE: "Done" };
@@ -17,6 +17,10 @@ type Task = TaskFields & { id: string; version: number };
 type Person = { id: string; name: string };
 type TaskData = { tasks: Task[]; assignees: Person[] };
 
+class TaskRequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
 async function request<T>(url: string, signal?: AbortSignal, method = "GET", body?: object): Promise<T> {
   const response = await apiFetch(url, {
     cache: "no-store", signal, method,
@@ -24,7 +28,7 @@ async function request<T>(url: string, signal?: AbortSignal, method = "GET", bod
   });
   if (response.status === 204) return undefined as T;
   const data = await response.json().catch(() => null);
-  if (!response.ok || !data) throw new Error(data?.error ?? "Could not load or save tasks. Try again.");
+  if (!response.ok || !data) throw new TaskRequestError(data?.error ?? "Could not load or save tasks. Try again.", response.status);
   return data;
 }
 
@@ -37,6 +41,7 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
   const creating = params.get("newTask") === "1" && !archived && !selected;
   const [data, setData] = useState<TaskData | null>(null);
   const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState("");
   const [moveError, setMoveError] = useState("");
@@ -51,9 +56,15 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
   const endpoint = `/api/workspaces/${workspaceId}/projects/${projectId}/tasks`;
   useEffect(() => {
     const controller = new AbortController();
+    setLoading(true);
     request<TaskData>(endpoint, controller.signal)
       .then(result => { if (!controller.signal.aborted) { setData(result); setFailed(false); } })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+      .catch(error => {
+        if (controller.signal.aborted) return;
+        if (error instanceof TaskRequestError && [401, 403, 404].includes(error.status)) setData(null);
+        setFailed(true);
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [endpoint, attempt]);
 
@@ -67,11 +78,14 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
   }
   function close() { setParams(taskParams(), { replace: true }); }
 
-  if (failed) return <section className="panel task-section">
-    <p role="alert">Could not load project tasks.</p>
-    <button className="primary-button" onClick={() => { setFailed(false); setAttempt(value => value + 1); }}>Try again</button>
+  if (!data) return <section className="panel project-load-state" aria-label="Project tasks" aria-busy={loading}>
+    <span className="project-load-icon" aria-hidden="true"><RefreshCw size={24} /></span>
+    {failed && !loading ? <>
+      <h2 ref={taskHeading} tabIndex={-1}>Tasks unavailable</h2><p role="alert">Could not load project tasks.</p>
+      <p>Check your connection and project access, then try again.</p>
+      <button className="primary-button" onClick={refresh}>Try again</button>
+    </> : <><h2>Tasks</h2><p role="status">Loading tasks…</p></>}
   </section>;
-  if (!data) return <p role="status">Loading tasks…</p>;
   const { tasks, assignees } = data;
   const active = tasks.find(task => task.id === selected);
   const person = (task: Task) => assignees.find(item => item.id === task.assigneeId)?.name ?? "Unassigned";
@@ -168,6 +182,7 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
       <button type="button" aria-pressed={listView} onClick={() => changeView("list")}>List</button>
       <button type="button" aria-pressed={view === "overview"} onClick={() => changeView("overview")}>Overview</button>
     </div>
+    <TaskRefreshFeedback failed={failed} loading={loading} onRefresh={refresh} />
     <p className="sync-status" role="status">{connected ? "Live updates connected" : "Live updates disconnected. Reconnecting…"}</p>
     {notice && <p role="status">{notice}</p>}
     {moveError && <p role="alert">{moveError}</p>}
@@ -211,6 +226,7 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
       </div>}
     {(creating || selected) && <TaskPanel key={active?.id ?? selected ?? "new"}
       title={active?.title ?? (creating ? "New task" : "Task unavailable")} onClose={close} fallbackFocusRef={taskHeading}>
+      <TaskRefreshFeedback failed={failed} loading={loading} onRefresh={refresh} />
       {active || creating
         ? <TaskDetails task={active} assignees={assignees} assignee={active ? person(active) : ""} archived={archived}
             canDelete={canDelete} onSave={async fields => {
@@ -222,6 +238,16 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
       {active && <TaskComments key={active.id} workspaceId={workspaceId} projectId={projectId} taskId={active.id} archived={archived} />}
     </TaskPanel>}
   </section>;
+}
+
+function TaskRefreshFeedback({ failed, loading, onRefresh }: { failed: boolean; loading: boolean; onRefresh: () => void }) {
+  return <div className={`project-refresh task-refresh ${failed ? "project-refresh-failed" : ""}`}>
+    <div>{failed ? <><p role="alert">Could not refresh tasks.</p><p>Showing tasks from the last successful update. Your open drafts are still here.</p></>
+      : <p role="status">{loading ? "Refreshing tasks…" : "Tasks are up to date."}</p>}</div>
+    <button type="button" className="project-secondary" aria-disabled={loading} onClick={() => { if (!loading) onRefresh(); }}>
+      <RefreshCw size={15} aria-hidden="true" />{loading ? "Refreshing…" : failed ? "Try again" : "Refresh tasks"}
+    </button>
+  </div>;
 }
 
 function TaskPanel({ title, onClose, children, fallbackFocusRef }: {
