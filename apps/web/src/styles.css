@@ -420,3 +420,11 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 }
 
 .project-refresh .project-secondary[aria-disabled="true"] { opacity: .6; cursor: wait; }
+
+.project-load-state h2 { margin: 0; font-size: 1.25rem; font-weight: 700; }
+.task-dialog-body .task-refresh { align-items: flex-start; flex-direction: column; gap: .65rem; }
+.task-dialog-body .task-refresh p { margin: 0; font-size: .8125rem; line-height: 1.6; color: #697387; }
+.task-dialog-body .project-refresh-failed p { color: #77511c; }
+.task-dialog-body .project-refresh-failed [role="alert"] { padding: 0; border: 0; background: transparent; font-weight: 700; }
+.dark .task-dialog-body .task-refresh p { color: #b8c1d3; }
+.dark .task-dialog-body .project-refresh-failed p { color: #f4d79f; }
