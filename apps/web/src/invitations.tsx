@@ -1,18 +1,24 @@
+import { MailPlus, RefreshCw, Users } from "lucide-react";
 import { apiFetch } from "./api";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import type { User } from "./auth";
 
+class MemberRequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
 async function api<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await apiFetch(url, { cache: "no-store", ...options });
   const data = await response.json().catch(() => null);
-  if (!response.ok || !data) throw new Error(data?.error ?? "The request failed. Please try again.");
+  if (!response.ok || !data) throw new MemberRequestError(data?.error ?? "The request failed. Please try again.", response.status);
   return data;
 }
 
 export function WorkspaceMembers({ workspace }: { workspace: { id: string; name: string; role: "OWNER" | "MEMBER" } }) {
   const [members, setMembers] = useState<(User & { role: string })[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -22,9 +28,15 @@ export function WorkspaceMembers({ workspace }: { workspace: { id: string; name:
   useEffect(() => { if (!pending && notice === "Invitation sent.") emailInput.current?.focus(); }, [pending, notice]);
   useEffect(() => {
     const controller = new AbortController();
+    setLoading(true);
     api<{ members: (User & { role: string })[] }>(`/api/workspaces/${workspace.id}/members`, { signal: controller.signal })
       .then(data => { if (!controller.signal.aborted) { setMembers(data.members); setFailed(false); } })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+      .catch(error => {
+        if (controller.signal.aborted) return;
+        if (error instanceof MemberRequestError && [401, 403, 404].includes(error.status)) setMembers(null);
+        setFailed(true);
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [workspace.id, attempt]);
   async function invite(event: FormEvent<HTMLFormElement>) {
@@ -44,22 +56,39 @@ export function WorkspaceMembers({ workspace }: { workspace: { id: string; name:
     } catch (error) { setError(error instanceof Error ? error.message : "Could not send invitation."); }
     finally { setPending(false); }
   }
-  return <section className="panel workspace-empty">
-    <h1>Members</h1><p>{workspace.name}</p>
-    {failed ? <><p role="alert">Could not load members.</p><button className="project-secondary" onClick={() => setAttempt(value => value + 1)}>Retry members</button></>
-      : !members ? <p role="status">Loading members…</p>
-        : <ul className="member-list">{members.map(member => <li key={member.id}>
-          <span><strong>{member.name}</strong><small>{member.email}</small></span><span>{member.role === "OWNER" ? "Owner" : "Member"}</span>
-        </li>)}</ul>}
-    {workspace.role === "OWNER" && <form className="project-form invitation-form" onSubmit={invite} aria-busy={pending}>
-      <h2>Invite a teammate</h2>
-      <label>Email address<input ref={emailInput} aria-describedby={invitationHintId} autoComplete="email" spellCheck={false} type="email" name="email" required maxLength={254} disabled={pending} /></label>
-      <p id={invitationHintId} className="form-hint">Invited teammates join as members. Invitations expire after seven days.</p>
-      {error && <p role="alert">{error}</p>}
-      {notice && <p className="form-success" role="status">{notice}</p>}
-      <button className="primary-button" disabled={pending}>{pending ? "Sending…" : "Send invitation"}</button>
-    </form>}
-  </section>;
+  return <div className="members-page">
+    <div className="page-heading"><div><h1>Members</h1><p>People working together in <strong>{workspace.name}</strong>.</p></div></div>
+    <div className="members-layout">
+      <section className="panel members-roster" aria-labelledby="members-roster-heading">
+        <div className="members-roster-heading"><div><h2 id="members-roster-heading">Workspace members</h2>
+          <p>{members ? `${members.length} ${members.length === 1 ? "person" : "people"} in this workspace` : "Everyone with access to this workspace"}</p></div>
+          <button type="button" className="project-secondary" aria-disabled={loading} onClick={() => { if (!loading) setAttempt(value => value + 1); }}>
+            <RefreshCw size={15} aria-hidden="true" />{loading ? "Refreshing members…" : failed ? "Retry members" : "Refresh members"}
+          </button>
+        </div>
+        {failed && <div className="members-load-error"><p role="alert">Could not load members.</p>
+          <p>{members ? "Showing the roster from the last successful update." : "Check your connection and workspace access, then try again."}</p></div>}
+        <p className="members-refresh-status" role="status">{loading ? "Loading members…" : !failed ? "Member list is up to date." : ""}</p>
+        {members ? members.length ? <ul className="member-list">{members.map(member => <li key={member.id}>
+          <span className="member-avatar" aria-hidden="true">{member.name.trim().split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join("").toUpperCase()}</span>
+          <span className="member-identity"><strong>{member.name}</strong><small>{member.email}</small></span>
+          <span className={`member-role ${member.role === "OWNER" ? "member-role-owner" : ""}`}>{member.role === "OWNER" ? "Owner" : "Member"}</span>
+        </li>)}</ul> : <div className="members-empty"><Users size={24} aria-hidden="true" /><h3>No members to show</h3><p>Refresh the roster to check for updates.</p></div>
+          : !failed && <div className="members-loading" aria-hidden="true"><Users size={28} /></div>}
+      </section>
+      <section className="panel members-invitations" aria-labelledby="members-invitation-heading">
+        <span className="members-invite-icon" aria-hidden="true"><MailPlus size={22} /></span>
+        {workspace.role === "OWNER" ? <form className="project-form invitation-form" onSubmit={invite} aria-busy={pending}>
+          <h2 id="members-invitation-heading">Invite a teammate</h2>
+          <label>Email address<input ref={emailInput} aria-describedby={invitationHintId} autoComplete="email" spellCheck={false} type="email" name="email" required maxLength={254} disabled={pending} /></label>
+          <p id={invitationHintId} className="form-hint">Invited teammates join as members. Invitations expire after seven days.</p>
+          {error && <p role="alert">{error}</p>}
+          {notice && <p className="form-success" role="status">{notice}</p>}
+          <button className="primary-button" disabled={pending}>{pending ? "Sending…" : "Send invitation"}</button>
+        </form> : <><h2 id="members-invitation-heading">Inviting teammates</h2><p>Workspace owners manage invitations. Ask an owner to invite someone to this workspace.</p></>}
+      </section>
+    </div>
+  </div>;
 }
 
 export function AcceptInvitation({ user }: { user: User | null }) {
