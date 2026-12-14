@@ -484,3 +484,6 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .dark .member-role:not(.member-role-owner) { background: #293347; color: #c7cfdd; }
 @media (max-width: 1100px) { .members-layout { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 420px) { .members-roster .member-list li { grid-template-columns: 32px minmax(0, 1fr); }.member-role { grid-column: 2; justify-self: start; }.member-avatar { width: 32px; height: 32px; } }
+
+.task-card-due time, .task-metadata time, .dashboard-task-list time { font-variant-numeric: tabular-nums; }
+.comment-byline time, .notification-meta time { font-variant-numeric: tabular-nums; line-height: 1.6; overflow-wrap: anywhere; }

@@ -35,7 +35,7 @@ test("long project and task details fit board, list and shareable panels", async
   const card = page.locator(".board-card").filter({ hasText: title });
   await expect(card.getByText("High priority", { exact: true })).toBeVisible();
   await expect(card.getByText(name, { exact: true })).toBeVisible();
-  await expect(card.getByText("Due 2027-01-15", { exact: true })).toBeVisible();
+  await expect(card.getByText("Due 15 Jan 2027", { exact: true })).toBeVisible();
   expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: test.info().outputPath("long-board.png"), fullPage: true });

@@ -71,7 +71,7 @@ test("manages workspaces, projects and tasks across reloads", async ({ page, bas
   expect(dimensions.panel).toBe(isMobile ? dimensions.viewport : 480);
   await page.reload();
   await expect(taskPanel.getByText("Check the deployment checklist.")).toBeVisible();
-  await expect(taskPanel.getByText("2026-12-01")).toBeVisible();
+  await expect(taskPanel.getByText("1 Dec 2026")).toBeVisible();
   await expect(taskPanel.getByText("Workspace Tester")).toBeVisible();
   const commentPeer = await page.context().newPage();
   await commentPeer.goto(page.url());
