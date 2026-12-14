@@ -1,3 +1,4 @@
+import { formatTimestamp } from "./date-format";
 import { apiFetch } from "./api";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useProjectSync } from "./use-project-sync";
@@ -95,7 +96,7 @@ export function TaskComments({ workspaceId, projectId, taskId, archived }: {
     {!data ? !loadError && <p role="status">Loading comments…</p> : <>
         {data.nextCursor && <button className="project-secondary" disabled={loading} onClick={() => setPages(value => value + 1)}>Load older comments</button>}
         {data.comments.length ? <ol className="comment-list">{data.comments.map(comment => <li key={comment.id}>
-          <div className="comment-byline"><strong>{comment.author.name}</strong><time dateTime={comment.createdAt}>{new Date(comment.createdAt).toLocaleString()}</time></div>
+          <div className="comment-byline"><strong>{comment.author.name}</strong><time dateTime={comment.createdAt}>{formatTimestamp(comment.createdAt)}</time></div>
           <p className="comment-body">{comment.body}</p>
           {!archived && comment.author.id === data.viewerId && (confirming === comment.id
             ? <div className="comment-confirm"><p>Delete this comment?</p><div className="project-actions">

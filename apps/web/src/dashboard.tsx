@@ -1,3 +1,4 @@
+import { formatDueDate } from "./date-format";
 import { apiFetch } from "./api";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -70,7 +71,7 @@ export function WorkspaceDashboard({ workspace, myTasks = false }: {
         {assignedTasks.length ? <ul className="dashboard-task-list">{assignedTasks.map(task => <li key={task.id}>
           <Link to={`${projectsPath}/${task.project.id}?task=${task.id}`}>
             <span><strong>{task.title}</strong><small>{task.project.name} · {task.status === "TODO" ? "To do" : "In progress"}
-              {task.dueDate && ` · Due ${task.dueDate.slice(0, 10)}`}</small></span>
+              {task.dueDate && <> · Due <time dateTime={task.dueDate.slice(0, 10)}>{formatDueDate(task.dueDate)}</time></>}</small></span>
             <span className={`priority ${task.priority.toLowerCase()}`}>{priorities[task.priority]}</span>
           </Link>
         </li>)}</ul> : <div className="dashboard-empty">

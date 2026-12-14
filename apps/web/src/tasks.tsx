@@ -1,3 +1,4 @@
+import { formatDueDate } from "./date-format";
 import { apiFetch } from "./api";
 import { TaskComments } from "./comments";
 import { useProjectSync } from "./use-project-sync";
@@ -161,7 +162,7 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
           <span className="task-assignee"><UserRound size={14} aria-hidden="true" /><span>{person(task)}</span></span>
         </span>
         {task.dueDate && <span className="task-card-due"><CalendarDays size={14} aria-hidden="true" />
-          <time dateTime={task.dueDate.slice(0, 10)}>Due {task.dueDate.slice(0, 10)}</time>
+          <time dateTime={task.dueDate.slice(0, 10)}>Due {formatDueDate(task.dueDate)}</time>
         </span>}
       </Link>
       {!archived && <label className="board-card-status">Status
@@ -340,7 +341,7 @@ function TaskDetails({ task, assignees, assignee, archived, canDelete, onSave, o
         <dt>Status</dt><dd>{statuses[task.status]}</dd>
         <dt>Priority</dt><dd>{priorities[task.priority]}</dd>
         <dt>Assignee</dt><dd>{assignee}</dd>
-        <dt>Due date</dt><dd>{task.dueDate?.slice(0, 10) ?? "No due date"}</dd>
+        <dt>Due date</dt><dd>{task.dueDate ? <time dateTime={task.dueDate.slice(0, 10)}>{formatDueDate(task.dueDate)}</time> : "No due date"}</dd>
       </dl>
       {!archived && (confirming ? <div className="project-confirm">
         <p>Permanently delete this task?</p>

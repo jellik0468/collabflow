@@ -1,3 +1,4 @@
+import { formatTimestamp } from "./date-format";
 import { apiFetch } from "./api";
 import { useCallback, useEffect, useState } from "react";
 import { Bell, Check, RefreshCw } from "lucide-react";
@@ -89,7 +90,7 @@ export function NotificationInbox({ inbox }: { inbox: ReturnType<typeof useNotif
         <p role="status">{inbox.data.unread} unread</p>
         {inbox.data.notifications.length ? <ol className="notification-list">{inbox.data.notifications.map(notice => <li key={notice.id} data-unread={!notice.readAt}>
           <p>{notice.href ? <Link className="project-back" to={notice.href}>{notice.message}</Link> : notice.message}</p>
-          <div className="notification-meta"><time dateTime={notice.createdAt}>{new Date(notice.createdAt).toLocaleString()}</time>
+          <div className="notification-meta"><time dateTime={notice.createdAt}>{formatTimestamp(notice.createdAt)}</time>
           {!notice.readAt ? <button className="project-secondary" disabled={inbox.pending.has(notice.id)} onClick={() => void inbox.markRead(notice.id)}>{inbox.pending.has(notice.id) ? "Marking as read…" : "Mark as read"}</button>
             : <span className="notification-read"><Check size={14} aria-hidden="true" />Read</span>}
           </div>
