@@ -2,7 +2,7 @@ import { formatDueDate } from "./date-format";
 import { apiFetch } from "./api";
 import { TaskComments } from "./comments";
 import { useProjectSync } from "./use-project-sync";
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { CalendarDays, Plus, RefreshCw, UserRound, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -276,6 +276,20 @@ function TaskPanel({ title, onClose, children, fallbackFocusRef }: {
   </dialog>;
 }
 
+function focusInTaskPanel(target: HTMLElement | null) {
+  if (!target) return;
+  target.focus({ preventScroll: true });
+  const panel = target.closest("dialog");
+  if (!panel) return;
+  const header = panel.querySelector(".task-dialog-header");
+  const top = (header?.getBoundingClientRect().bottom ?? panel.getBoundingClientRect().top) + 12;
+  const bounds = (target.closest("label") ?? target).getBoundingClientRect();
+  // Keep feedback clear of the sticky header, even after submitting a long form.
+  if (bounds.top < top || bounds.bottom > panel.getBoundingClientRect().bottom - 12) {
+    panel.scrollTop += bounds.top - top;
+  }
+}
+
 function TaskDetails({ task, assignees, assignee, archived, canDelete, onSave, onDelete }: {
   task?: Task; assignees: Person[]; assignee: string; archived: boolean; canDelete: boolean;
   onSave: (fields: TaskFields) => Promise<void>; onDelete: (id: string) => Promise<void>;
@@ -286,13 +300,37 @@ function TaskDetails({ task, assignees, assignee, archived, canDelete, onSave, o
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [titleInvalid, setTitleInvalid] = useState(false);
+  const taskForm = useRef<HTMLFormElement>(null);
+  const titleInput = useRef<HTMLInputElement>(null);
+  const errorSummary = useRef<HTMLParagraphElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const savedMessage = useRef<HTMLParagraphElement>(null);
+  const saving = useRef(false);
+  const wasEditing = useRef(editing);
+  const errorId = useId();
+  useEffect(() => {
+    const active = document.activeElement;
+    if (!pending && error && (titleInvalid || active === document.body || taskForm.current?.contains(active))) {
+      focusInTaskPanel(titleInvalid ? titleInput.current : errorSummary.current);
+    }
+  }, [pending, error, titleInvalid]);
+  useEffect(() => {
+    if (!wasEditing.current && editing) focusInTaskPanel(titleInput.current);
+    if (wasEditing.current && !editing && document.activeElement === document.body) {
+      focusInTaskPanel(editButton.current ?? savedMessage.current);
+    }
+    wasEditing.current = editing;
+  }, [editing]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || saving.current) return;
     const data = new FormData(event.currentTarget);
     const title = String(data.get("title")).trim();
-    if (!title) { setError("Enter a task title."); return; }
+    if (!title) { setTitleInvalid(true); setError("Enter a task title."); return; }
+    saving.current = true;
+    setTitleInvalid(false);
     setPending(true);
     setError("");
     try {
@@ -304,7 +342,7 @@ function TaskDetails({ task, assignees, assignee, archived, canDelete, onSave, o
       setEditing(false);
       setSaved(true);
     } catch (error) { setError(error instanceof Error ? error.message : "Could not save the task."); }
-    finally { setPending(false); }
+    finally { saving.current = false; setPending(false); }
   }
   async function remove(id: string) {
     setPending(true);
@@ -315,9 +353,11 @@ function TaskDetails({ task, assignees, assignee, archived, canDelete, onSave, o
   }
 
   return <>
-    {error && <p className="task-message" role="alert">{error}</p>}
-    {editing ? <form className="project-form task-form" onSubmit={save}>
-      <label>Task title<input name="title" required maxLength={120} defaultValue={task?.title} disabled={pending} /></label>
+    {error && <p ref={errorSummary} id={errorId} tabIndex={-1} className="task-message" role="alert">{error}</p>}
+    {editing ? <form ref={taskForm} className="project-form task-form" onSubmit={save} aria-busy={pending} aria-describedby={error ? errorId : undefined}>
+      <label>Task title<input ref={titleInput} name="title" required maxLength={120} defaultValue={task?.title} disabled={pending}
+        aria-invalid={titleInvalid || undefined} aria-describedby={titleInvalid ? errorId : undefined}
+        onChange={() => { if (titleInvalid) { setTitleInvalid(false); setError(""); } }} /></label>
       <label>Description<textarea name="description" rows={4} maxLength={2000} defaultValue={task?.description} disabled={pending} /></label>
       <label>Status<select name="status" defaultValue={task?.status ?? "TODO"} disabled={pending}>
         {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -331,11 +371,11 @@ function TaskDetails({ task, assignees, assignee, archived, canDelete, onSave, o
       </select></label>
       <label>Due date<input name="dueDate" type="date" min="0001-01-01" max="9999-12-31" defaultValue={task?.dueDate?.slice(0, 10)} disabled={pending} /></label>
       <div className="project-actions">
-        <button className="primary-button" disabled={pending}>{pending ? "Saving…" : task ? "Save task" : "Create task"}</button>
+        <button className="primary-button" aria-disabled={pending}>{pending ? "Saving…" : task ? "Save task" : "Create task"}</button>
         {task && <button type="button" className="project-secondary" disabled={pending} onClick={() => { setEditing(false); setError(""); }}>Cancel</button>}
       </div>
     </form> : task && <>
-      {saved && <p role="status">Task saved.</p>}
+      {saved && <p ref={savedMessage} tabIndex={-1} className="form-success" role="status">Task saved.</p>}
       {task.description && <p className="project-description">{task.description}</p>}
       <dl className="task-metadata">
         <dt>Status</dt><dd>{statuses[task.status]}</dd>
@@ -350,7 +390,7 @@ function TaskDetails({ task, assignees, assignee, archived, canDelete, onSave, o
           <button className="project-secondary" disabled={pending} onClick={() => { setConfirming(false); setError(""); }}>Cancel</button>
         </div>
       </div> : <div className="project-actions">
-        <button className="primary-button" onClick={() => { setSaved(false); setEditingVersion(task.version); setEditing(true); }}>Edit task</button>
+        <button ref={editButton} className="primary-button" onClick={() => { setSaved(false); setError(""); setTitleInvalid(false); setEditingVersion(task.version); setEditing(true); }}>Edit task</button>
         {canDelete && <button className="project-secondary" onClick={() => setConfirming(true)}>Delete task</button>}
       </div>)}
     </>}
