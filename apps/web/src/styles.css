@@ -492,3 +492,10 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .task-form input[aria-invalid="true"] { border-color: #b33450; background: #fff7f8; }
 .dark .task-form input[aria-invalid="true"] { border-color: #eb91a6; background: #342330; }
 .task-dialog-body .task-message:focus-visible { outline-offset: 3px; }
+
+/* Inline save feedback stays readable and keyboard reachable in both themes. */
+.save-form-error { margin: 0; padding: .7rem .85rem; border: 1px solid #db9aac; border-radius: .65rem; background: #fff2f5; color: #892840; line-height: 1.5; overflow-wrap: anywhere; }
+.dark .save-form-error { border-color: #8d5364; background: #342330; color: #ffc2d0; }
+.project-form input[aria-invalid="true"], .workspace-form input[aria-invalid="true"] { border-color: #b33450; }
+.dark .project-form input[aria-invalid="true"], .dark .workspace-form input[aria-invalid="true"] { border-color: #eb91a6; }
+.project-form button[aria-disabled="true"], .workspace-form button[aria-disabled="true"] { opacity: .6; cursor: wait; }

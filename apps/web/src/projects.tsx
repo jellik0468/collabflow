@@ -1,4 +1,5 @@
 import { apiFetch } from "./api";
+import { useFormFeedback, useFormReturnFocus } from "./use-form-feedback";
 import { useProjectSync } from "./use-project-sync";
 import { ProjectTasks } from "./tasks";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -102,10 +103,11 @@ function ProjectCollection({ title, basePath, active, archived, canManage, onSav
   title: string; basePath: string; active: Project[]; archived: Project[]; canManage: boolean; onSave: SaveProject;
 }) {
   const [creating, setCreating] = useState(false);
+  const createTrigger = useFormReturnFocus(creating);
   return <section className="panel workspace-empty project-collection">
     <div className="project-page-heading">
       <h1>{title}</h1>
-      {canManage && !creating && <button className="primary-button" onClick={() => setCreating(true)}><Plus size={16} /> New project</button>}
+      {canManage && !creating && <button ref={createTrigger} className="primary-button" onClick={() => setCreating(true)}><Plus size={16} /> New project</button>}
     </div>
     {creating && <ProjectForm onCancel={() => setCreating(false)} onSave={async (name, description) => {
       await onSave(name, description);
@@ -132,6 +134,7 @@ function ProjectDetails({ project, workspaceId, basePath, canManage, onSave, onA
   project: Project; workspaceId: string; basePath: string; canManage: boolean; onSave: SaveProject; onArchive: (project: Project) => Promise<void>;
 }) {
   const [mode, setMode] = useState<"edit" | "archive" | null>(null);
+  const editTrigger = useFormReturnFocus(mode === "edit");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   async function archive() {
@@ -146,7 +149,7 @@ function ProjectDetails({ project, workspaceId, basePath, canManage, onSave, onA
     <Link className="project-back" to={basePath}>Back to projects</Link>
     <div className="project-page-heading"><h1>{project.name}</h1>
       {canManage && !project.archivedAt && !mode && <div className="project-actions">
-        <button className="primary-button" onClick={() => setMode("edit")}>Edit project</button>
+        <button ref={editTrigger} className="primary-button" onClick={() => setMode("edit")}>Edit project</button>
         <button className="project-secondary" onClick={() => { setError(""); setMode("archive"); }}><Archive size={16} /> Archive project</button>
       </div>}
     </div>
@@ -170,27 +173,26 @@ function ProjectDetails({ project, workspaceId, basePath, canManage, onSave, onA
 }
 
 function ProjectForm({ project, onSave, onCancel }: { project?: Project; onSave: SaveProject; onCancel: () => void }) {
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
+  const feedback = useFormFeedback();
+  const { pending, error, invalid, errorId } = feedback;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
     const data = new FormData(event.currentTarget);
     const name = String(data.get("name")).trim();
-    if (!name) { setError("Enter a project name."); return; }
-    setError("");
-    setPending(true);
+    if (!name) { feedback.fail("Enter a project name.", true); return; }
+    if (!feedback.begin()) return;
     try { await onSave(name, String(data.get("description"))); }
-    catch (error) { setError(error instanceof Error ? error.message : "Could not save the project."); }
-    finally { setPending(false); }
+    catch (error) { feedback.fail(error instanceof Error ? error.message : "Could not save the project."); }
+    finally { feedback.finish(); }
   }
 
-  return <form className="project-form" onSubmit={submit}>
-    <label>Project name<input name="name" defaultValue={project?.name} required maxLength={100} disabled={pending} /></label>
+  return <form ref={feedback.form} className="project-form" onSubmit={submit} aria-busy={pending} aria-describedby={error ? errorId : undefined}>
+    {error && <p ref={feedback.feedback} id={errorId} className="save-form-error" role="alert" tabIndex={-1}>{error}</p>}
+    <label>Project name<input ref={feedback.name} name="name" defaultValue={project?.name} required maxLength={100} disabled={pending} aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined} onChange={feedback.clearError} /></label>
     <label>Description <small>(optional)</small><textarea name="description" defaultValue={project?.description} maxLength={1000} rows={4} disabled={pending} /></label>
-    {error && <p role="alert">{error}</p>}
     <div className="project-actions">
-      <button className="primary-button" disabled={pending}>{pending ? "Saving…" : project ? "Save changes" : "Create project"}</button>
+      <button className="primary-button" aria-disabled={pending}>{pending ? "Saving…" : project ? "Save changes" : "Create project"}</button>
       <button type="button" className="project-secondary" disabled={pending} onClick={onCancel}>Cancel</button>
     </div>
   </form>;
