@@ -1,4 +1,5 @@
 import { apiFetch } from "./api";
+import { ActionConfirmation } from "./action-confirmation";
 import { useFormFeedback, useFormReturnFocus } from "./use-form-feedback";
 import { useProjectSync } from "./use-project-sync";
 import { ProjectTasks } from "./tasks";
@@ -135,22 +136,14 @@ function ProjectDetails({ project, workspaceId, basePath, canManage, onSave, onA
 }) {
   const [mode, setMode] = useState<"edit" | "archive" | null>(null);
   const editTrigger = useFormReturnFocus(mode === "edit");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
-  async function archive() {
-    setPending(true);
-    setError("");
-    try { await onArchive(project); }
-    catch (error) { setError(error instanceof Error ? error.message : "Could not archive the project."); }
-    finally { setPending(false); }
-  }
+  const archiveTrigger = useFormReturnFocus(mode === "archive");
 
   return <><section className="panel workspace-empty project-collection">
     <Link className="project-back" to={basePath}>Back to projects</Link>
     <div className="project-page-heading"><h1>{project.name}</h1>
       {canManage && !project.archivedAt && !mode && <div className="project-actions">
         <button ref={editTrigger} className="primary-button" onClick={() => setMode("edit")}>Edit project</button>
-        <button className="project-secondary" onClick={() => { setError(""); setMode("archive"); }}><Archive size={16} /> Archive project</button>
+        <button ref={archiveTrigger} className="project-secondary" onClick={() => setMode("archive")}><Archive size={16} /> Archive project</button>
       </div>}
     </div>
     {project.archivedAt && <p>Archived project</p>}
@@ -159,14 +152,7 @@ function ProjectDetails({ project, workspaceId, basePath, canManage, onSave, onA
       await onSave(name, description, project.id);
       setMode(null);
     }} />}
-    {mode === "archive" && <section className="project-confirm" aria-label="Confirm project archive">
-      <p>Archive this project? It will move to the archived projects list.</p>
-      {error && <p role="alert">{error}</p>}
-      <div className="project-actions">
-        <button className="primary-button" disabled={pending} onClick={archive}>{pending ? "Archiving…" : "Confirm archive"}</button>
-        <button className="project-secondary" disabled={pending} onClick={() => setMode(null)}>Cancel</button>
-      </div>
-    </section>}
+    {mode === "archive" && <ActionConfirmation title="Confirm project archive" description="This project will move to the archived list. Its tasks and comments will remain available to read, but further changes will be disabled." confirmLabel="Confirm archive" pendingLabel="Archiving…" failureMessage="Could not archive the project." onConfirm={() => onArchive(project)} onCancel={() => setMode(null)} />}
   </section>
     <ProjectTasks workspaceId={workspaceId} projectId={project.id} archived={Boolean(project.archivedAt)} canDelete={canManage} />
   </>;

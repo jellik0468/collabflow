@@ -499,3 +499,17 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .project-form input[aria-invalid="true"], .workspace-form input[aria-invalid="true"] { border-color: #b33450; }
 .dark .project-form input[aria-invalid="true"], .dark .workspace-form input[aria-invalid="true"] { border-color: #eb91a6; }
 .project-form button[aria-disabled="true"], .workspace-form button[aria-disabled="true"] { opacity: .6; cursor: wait; }
+
+/* Destructive actions explain their scope and give the safe action first focus. */
+.action-confirm { display: grid; gap: .85rem; width: min(100%, 36rem); min-width: 0; padding: 1rem; border: 1px solid #e1bac4; border-radius: .8rem; background: #fff8fa; animation: backdrop-enter var(--motion-fast) ease-out; }
+.action-confirm-heading { display: flex; align-items: center; gap: .55rem; color: #892840; }
+.action-confirm-heading svg { flex-shrink: 0; }
+.action-confirm-heading h3 { margin: 0; font-size: 1rem; }
+.action-confirm > p { margin: 0; line-height: 1.6; overflow-wrap: anywhere; }
+.action-confirm-button { padding: .65rem .9rem; border: 1px solid #a32d48; border-radius: .6rem; background: #a32d48; color: #fff; font: inherit; font-weight: 650; cursor: pointer; transition: background var(--motion-fast) ease, border-color var(--motion-fast) ease; }
+.action-confirm-button:hover:not([aria-disabled="true"]) { background: #84223a; border-color: #84223a; }
+.action-confirm-button[aria-disabled="true"] { opacity: .65; cursor: wait; }
+.dark .action-confirm { background: #2c2230; border-color: #805264; }
+.dark .action-confirm-heading { color: #ffc2d0; }
+.dark .action-confirm-button { background: #a52c4b; border-color: #e591a7; }
+.dark .action-confirm-button:hover:not([aria-disabled="true"]) { background: #88243e; }
