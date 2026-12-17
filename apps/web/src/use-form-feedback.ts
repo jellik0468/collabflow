@@ -1,3 +1,4 @@
+import { focusFeedback } from "./focus-feedback";
 import { useEffect, useId, useRef, useState } from "react";
 
 /** Keep save feedback connected to its form without interrupting work elsewhere. */
@@ -39,13 +40,13 @@ export function useFormFeedback() {
   return { form, name, feedback, errorId, pending, error, invalid, clearError, fail, begin, finish };
 }
 
-/** Restore an inline form's trigger only when closing it left focus on the page. */
+/** Restore an inline editor or confirmation trigger only when closing it left focus on the page. */
 export function useFormReturnFocus(open: boolean) {
   const trigger = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(open);
   useEffect(() => {
     if (wasOpen.current && !open && document.activeElement === document.body && trigger.current?.getClientRects().length) {
-      trigger.current.focus();
+      focusFeedback(trigger.current);
     }
     wasOpen.current = open;
   }, [open]);

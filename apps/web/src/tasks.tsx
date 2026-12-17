@@ -1,5 +1,8 @@
 import { formatDueDate } from "./date-format";
 import { apiFetch } from "./api";
+import { ActionConfirmation } from "./action-confirmation";
+import { focusFeedback } from "./focus-feedback";
+import { useFormReturnFocus } from "./use-form-feedback";
 import { TaskComments } from "./comments";
 import { useProjectSync } from "./use-project-sync";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
@@ -276,19 +279,6 @@ function TaskPanel({ title, onClose, children, fallbackFocusRef }: {
   </dialog>;
 }
 
-function focusInTaskPanel(target: HTMLElement | null) {
-  if (!target) return;
-  target.focus({ preventScroll: true });
-  const panel = target.closest("dialog");
-  if (!panel) return;
-  const header = panel.querySelector(".task-dialog-header");
-  const top = (header?.getBoundingClientRect().bottom ?? panel.getBoundingClientRect().top) + 12;
-  const bounds = (target.closest("label") ?? target).getBoundingClientRect();
-  // Keep feedback clear of the sticky header, even after submitting a long form.
-  if (bounds.top < top || bounds.bottom > panel.getBoundingClientRect().bottom - 12) {
-    panel.scrollTop += bounds.top - top;
-  }
-}
 
 function TaskDetails({ task, assignees, assignee, archived, canDelete, onSave, onDelete }: {
   task?: Task; assignees: Person[]; assignee: string; archived: boolean; canDelete: boolean;
@@ -297,6 +287,7 @@ function TaskDetails({ task, assignees, assignee, archived, canDelete, onSave, o
   const [editing, setEditing] = useState(!task);
   const [editingVersion, setEditingVersion] = useState(task?.version);
   const [confirming, setConfirming] = useState(false);
+  const deleteTrigger = useFormReturnFocus(confirming);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -312,13 +303,13 @@ function TaskDetails({ task, assignees, assignee, archived, canDelete, onSave, o
   useEffect(() => {
     const active = document.activeElement;
     if (!pending && error && (titleInvalid || active === document.body || taskForm.current?.contains(active))) {
-      focusInTaskPanel(titleInvalid ? titleInput.current : errorSummary.current);
+      focusFeedback(titleInvalid ? titleInput.current : errorSummary.current);
     }
   }, [pending, error, titleInvalid]);
   useEffect(() => {
-    if (!wasEditing.current && editing) focusInTaskPanel(titleInput.current);
+    if (!wasEditing.current && editing) focusFeedback(titleInput.current);
     if (wasEditing.current && !editing && document.activeElement === document.body) {
-      focusInTaskPanel(editButton.current ?? savedMessage.current);
+      focusFeedback(editButton.current ?? savedMessage.current);
     }
     wasEditing.current = editing;
   }, [editing]);
@@ -343,13 +334,6 @@ function TaskDetails({ task, assignees, assignee, archived, canDelete, onSave, o
       setSaved(true);
     } catch (error) { setError(error instanceof Error ? error.message : "Could not save the task."); }
     finally { saving.current = false; setPending(false); }
-  }
-  async function remove(id: string) {
-    setPending(true);
-    setError("");
-    try { await onDelete(id); }
-    catch (error) { setError(error instanceof Error ? error.message : "Could not delete the task."); }
-    finally { setPending(false); }
   }
 
   return <>
@@ -383,15 +367,9 @@ function TaskDetails({ task, assignees, assignee, archived, canDelete, onSave, o
         <dt>Assignee</dt><dd>{assignee}</dd>
         <dt>Due date</dt><dd>{task.dueDate ? <time dateTime={task.dueDate.slice(0, 10)}>{formatDueDate(task.dueDate)}</time> : "No due date"}</dd>
       </dl>
-      {!archived && (confirming ? <div className="project-confirm">
-        <p>Permanently delete this task?</p>
-        <div className="project-actions">
-          <button className="primary-button" disabled={pending} onClick={() => remove(task.id)}>Confirm delete</button>
-          <button className="project-secondary" disabled={pending} onClick={() => { setConfirming(false); setError(""); }}>Cancel</button>
-        </div>
-      </div> : <div className="project-actions">
+      {!archived && (confirming ? <ActionConfirmation title="Delete this task?" description="This permanently removes the task and its comments. This action cannot be undone." confirmLabel="Confirm delete" pendingLabel="Deleting…" failureMessage="Could not delete the task." onConfirm={() => onDelete(task.id)} onCancel={() => setConfirming(false)} /> : <div className="project-actions">
         <button ref={editButton} className="primary-button" onClick={() => { setSaved(false); setError(""); setTitleInvalid(false); setEditingVersion(task.version); setEditing(true); }}>Edit task</button>
-        {canDelete && <button className="project-secondary" onClick={() => setConfirming(true)}>Delete task</button>}
+        {canDelete && <button ref={deleteTrigger} className="project-secondary" onClick={() => { setError(""); setSaved(false); setConfirming(true); }}>Delete task</button>}
       </div>)}
     </>}
   </>;
