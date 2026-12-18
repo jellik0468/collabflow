@@ -1,5 +1,8 @@
 import { formatTimestamp } from "./date-format";
 import { apiFetch } from "./api";
+import { ActionConfirmation } from "./action-confirmation";
+import { focusFeedback } from "./focus-feedback";
+import { useFormReturnFocus } from "./use-form-feedback";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useProjectSync } from "./use-project-sync";
 
@@ -26,6 +29,9 @@ export function TaskComments({ workspaceId, projectId, taskId, archived }: {
   const [body, setBody] = useState("");
   const [pending, setPending] = useState<"post" | "delete" | null>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const writing = useRef(false);
+  const restoreAfterDelete = useRef(false);
   const hintId = useId();
   const [confirming, setConfirming] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -52,12 +58,25 @@ export function TaskComments({ workspaceId, projectId, taskId, archived }: {
 
   useEffect(() => {
     if (!pending && notice === "Comment added.") textarea.current?.focus();
+    if (!pending && restoreAfterDelete.current) {
+      restoreAfterDelete.current = false;
+      if (document.activeElement === document.body) focusFeedback(textarea.current ?? heading.current);
+    }
   }, [pending, notice]);
+
+  useEffect(() => {
+    if (pending || !confirming || !data || data.comments.some(comment => comment.id === confirming)) return;
+    // A collaborator may remove the open confirmation's row before we act.
+    setConfirming(null);
+    setNotice("This comment is no longer available.");
+    if (document.activeElement === document.body) focusFeedback(textarea.current ?? heading.current);
+  }, [confirming, data, pending]);
 
   async function post(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (writing.current) return;
     if (!body.trim()) { setError("Enter a comment."); return; }
+    writing.current = true;
     setPending("post");
     setError("");
     setNotice("");
@@ -70,41 +89,36 @@ export function TaskComments({ workspaceId, projectId, taskId, archived }: {
       setNotice("Comment added.");
       refresh();
     } catch (error) { setError(error instanceof Error ? error.message : "Could not post comment."); }
-    finally { setPending(null); }
+    finally { writing.current = false; setPending(null); }
   }
 
   async function remove(id: string) {
-    if (pending) return;
+    if (writing.current) return;
+    writing.current = true;
     setPending("delete");
     setError("");
     setNotice("");
     try {
       await commentRequest(`${endpoint}/${id}`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const active = document.activeElement;
+      restoreAfterDelete.current = active === document.body || (active instanceof HTMLElement && active.closest("[data-comment-id]")?.getAttribute("data-comment-id") === id);
       setData(current => current && ({ ...current, comments: current.comments.filter(item => item.id !== id) }));
       setConfirming(null);
       setNotice("Comment deleted.");
       refresh();
-    } catch (error) { setError(error instanceof Error ? error.message : "Could not delete comment."); }
-    finally { setPending(null); }
+    } finally { writing.current = false; setPending(null); }
   }
 
   return <section className="task-comments" aria-labelledby="task-comments-title">
-    <h3 id="task-comments-title">Comments</h3>
+    <h3 ref={heading} id="task-comments-title" tabIndex={-1}>Comments</h3>
     {loadError && <div className="comment-load-feedback"><p role="alert">Could not load comments.</p>
       {data && <p>Showing the last loaded conversation. Your draft is still in the form.</p>}
       <button className="project-secondary" disabled={loading} onClick={refresh}>Retry comments</button></div>}
     {!data ? !loadError && <p role="status">Loading comments…</p> : <>
         {data.nextCursor && <button className="project-secondary" disabled={loading} onClick={() => setPages(value => value + 1)}>Load older comments</button>}
-        {data.comments.length ? <ol className="comment-list">{data.comments.map(comment => <li key={comment.id}>
-          <div className="comment-byline"><strong>{comment.author.name}</strong><time dateTime={comment.createdAt}>{formatTimestamp(comment.createdAt)}</time></div>
-          <p className="comment-body">{comment.body}</p>
-          {!archived && comment.author.id === data.viewerId && (confirming === comment.id
-            ? <div className="comment-confirm"><p>Delete this comment?</p><div className="project-actions">
-              <button className="project-secondary" disabled={Boolean(pending)} onClick={() => remove(comment.id)}>{pending === "delete" ? "Deleting…" : "Confirm comment deletion"}</button>
-              <button className="project-secondary" disabled={Boolean(pending)} onClick={() => setConfirming(null)}>Cancel</button>
-            </div></div>
-            : <button className="project-secondary" disabled={Boolean(pending)} onClick={() => { setError(""); setConfirming(comment.id); }}>Delete comment</button>)}
-        </li>)}</ol> : <p>No comments yet.</p>}
+        {data.comments.length ? <ol className="comment-list">{data.comments.map(comment => <CommentEntry key={comment.id} comment={comment} canDelete={!archived && comment.author.id === data.viewerId}
+          confirming={confirming === comment.id} pending={Boolean(pending)}
+          onOpen={() => { setError(""); setNotice(""); setConfirming(comment.id); }} onCancel={() => setConfirming(null)} onDelete={() => remove(comment.id)} />)}</ol> : <p>No comments yet.</p>}
       </>}
     {error && <p role="alert">{error}</p>}
     {notice && <p className="form-success" role="status">{notice}</p>}
@@ -115,4 +129,18 @@ export function TaskComments({ workspaceId, projectId, taskId, archived }: {
     </form>}
     {archived && <p>Comments are read-only in archived projects.</p>}
   </section>;
+}
+
+function CommentEntry({ comment, canDelete, confirming, pending, onOpen, onCancel, onDelete }: {
+  comment: Comment; canDelete: boolean; confirming: boolean; pending: boolean;
+  onOpen: () => void; onCancel: () => void; onDelete: () => Promise<void>;
+}) {
+  const trigger = useFormReturnFocus(confirming);
+  return <li data-comment-id={comment.id}>
+    <div className="comment-byline"><strong>{comment.author.name}</strong><time dateTime={comment.createdAt}>{formatTimestamp(comment.createdAt)}</time></div>
+    <p className="comment-body">{comment.body}</p>
+    {canDelete && (confirming
+      ? <ActionConfirmation title="Delete this comment?" description="This permanently removes your comment from the conversation. This action cannot be undone." confirmLabel="Confirm comment deletion" pendingLabel="Deleting…" failureMessage="Could not delete comment." disabled={pending} onConfirm={onDelete} onCancel={onCancel} />
+      : <button ref={trigger} type="button" className="project-secondary" disabled={pending} onClick={onOpen}>Delete comment</button>)}
+  </li>;
 }
