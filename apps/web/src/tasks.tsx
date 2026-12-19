@@ -52,6 +52,7 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
   const pendingMoves = useRef(new Set<string>());
   const [moving, setMoving] = useState<ReadonlySet<string>>(new Set());
   const [dragging, setDragging] = useState<string | null>(null);
+  const draggingTask = useRef<string | null>(null);
   const [dropLane, setDropLane] = useState<TaskStatus | null>(null);
   const view = params.get("view") === "overview" ? "overview" : params.get("view") === "list" ? "list" : "board";
   const listView = view === "list";
@@ -146,6 +147,7 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
   }
 
   function endDrag() {
+    draggingTask.current = null;
     setDragging(null);
     setDropLane(null);
   }
@@ -156,6 +158,8 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
         onDragStart={event => {
           event.dataTransfer.effectAllowed = "move";
           event.dataTransfer.setData("text/plain", task.id);
+          // Native drag events can arrive before React commits the visual state.
+          draggingTask.current = task.id;
           setDragging(task.id);
         }} onDragEnd={endDrag}>
         <strong className="task-card-title">{task.title}</strong>
@@ -206,7 +210,7 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
           return <section key={status} className="board-lane" aria-label={`${label} column`}
             data-drop-active={dropLane === status}
             onDragOver={event => {
-              if (!dragging || archived) return;
+              if (!draggingTask.current || archived) return;
               event.preventDefault();
               event.dataTransfer.dropEffect = "move";
               setDropLane(status);
@@ -217,10 +221,10 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
               }
             }}
             onDrop={event => {
-              if (!dragging || archived) return;
+              if (!draggingTask.current || archived) return;
               event.preventDefault();
               const id = event.dataTransfer.getData("text/plain");
-              if (id === dragging) void moveTask(id, status);
+              if (id === draggingTask.current) void moveTask(id, status);
               endDrag();
             }}>
             <div className="board-lane-heading"><h3>{label}</h3><span aria-label={`${laneTasks.length} tasks`}>{laneTasks.length}</span></div>
