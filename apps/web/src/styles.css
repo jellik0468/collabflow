@@ -510,3 +510,17 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .dark .action-confirm-heading { color: #ffc2d0; }
 .dark .action-confirm-button { background: #a52c4b; border-color: #e591a7; }
 .dark .action-confirm-button:hover:not([aria-disabled="true"]) { background: #88243e; }
+
+/* Conversation state stays separate from drafts and the readable comment list. */
+.comment-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .85rem; margin-bottom: .85rem; }
+.comment-heading h3 { margin: 0; }
+.comment-count { padding: .2rem .55rem; border-radius: 1rem; background: #f0edff; color: #5445a0; font-size: .75rem; line-height: 1.5; }
+.comment-sync { display: grid; gap: .65rem; margin-bottom: 1rem; padding: .75rem .85rem; border: 1px solid #e4e6f0; border-radius: .65rem; background: #fafbfe; font-size: .85rem; }
+.comment-sync p { margin: 0; line-height: 1.6; overflow-wrap: anywhere; }
+.comment-sync-failed { border-color: #d9bac5; background: #fff8fa; }
+.comment-load-older { margin-bottom: .75rem; }
+.comment-sync button[aria-disabled="true"], .comment-load-older[aria-disabled="true"] { opacity: .65; cursor: wait; }
+.comment-list > li:focus-visible { outline-offset: 4px; border-radius: .35rem; }
+.dark .comment-count { background: #30294c; color: #d0c6ff; }
+.dark .comment-sync { background: #1d2536; border-color: #424c64; }
+.dark .comment-sync-failed { background: #302430; border-color: #805264; }
