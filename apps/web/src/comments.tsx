@@ -26,6 +26,11 @@ export function TaskComments({ workspaceId, projectId, taskId, archived }: {
   const [pages, setPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const loadingRequest = useRef(true);
+  const loadedPages = useRef(1);
+  const list = useRef<HTMLOListElement>(null);
+  const loadFocus = useRef<{ control: HTMLButtonElement; older: boolean; ids: Set<string> } | null>(null);
+  const completedFocus = useRef<{ control: HTMLButtonElement; target: string | null } | null>(null);
   const [body, setBody] = useState("");
   const [pending, setPending] = useState<"post" | "delete" | null>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -41,20 +46,50 @@ export function TaskComments({ workspaceId, projectId, taskId, archived }: {
 
   useEffect(() => {
     const controller = new AbortController();
+    loadingRequest.current = true;
     setLoading(true);
-    setLoadError(false);
     async function load() {
       let result: CommentPage = await commentRequest(endpoint, { signal: controller.signal });
+      let fetchedPages = 1;
       for (let page = 1; page < pages && result.nextCursor; page++) {
         const older: CommentPage = await commentRequest(`${endpoint}?before=${encodeURIComponent(result.nextCursor)}`, { signal: controller.signal });
         result = { ...older, comments: [...older.comments, ...result.comments] };
+        fetchedPages++;
       }
-      if (!controller.signal.aborted) { setData(result); setLoadError(false); }
+      if (!controller.signal.aborted) {
+        loadedPages.current = fetchedPages;
+        const focus = loadFocus.current;
+        if (focus) {
+          completedFocus.current = { control: focus.control, target: focus.older ? result.comments.find(comment => !focus.ids.has(comment.id))?.id ?? null : null };
+          loadFocus.current = null;
+        }
+        setData(result);
+        setLoadError(false);
+      }
     }
     load().catch(() => { if (!controller.signal.aborted) { setLoadError(true); } })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+      .finally(() => { if (!controller.signal.aborted) { loadingRequest.current = false; setLoading(false); } });
     return () => controller.abort();
   }, [endpoint, pages, attempt]);
+
+  useEffect(() => {
+    const focus = completedFocus.current;
+    if (loading || !focus) return;
+    completedFocus.current = null;
+    if (document.activeElement !== document.body && document.activeElement !== focus.control) return;
+    const target = Array.from(list.current?.querySelectorAll<HTMLElement>("[data-comment-id]") ?? [])
+      .find(row => row.dataset.commentId === focus.target);
+    focusFeedback(target ?? heading.current);
+  }, [data, loading]);
+
+  function loadComments(control: HTMLButtonElement, older = false) {
+    if (loadingRequest.current) return;
+    loadingRequest.current = true;
+    setLoading(true);
+    loadFocus.current = { control, older: older || pages > loadedPages.current, ids: new Set(data?.comments.map(comment => comment.id)) };
+    if (older) setPages(loadedPages.current + 1);
+    refresh();
+  }
 
   useEffect(() => {
     if (!pending && notice === "Comment added.") textarea.current?.focus();
@@ -110,16 +145,22 @@ export function TaskComments({ workspaceId, projectId, taskId, archived }: {
   }
 
   return <section className="task-comments" aria-labelledby="task-comments-title">
-    <h3 ref={heading} id="task-comments-title" tabIndex={-1}>Comments</h3>
-    {loadError && <div className="comment-load-feedback"><p role="alert">Could not load comments.</p>
-      {data && <p>Showing the last loaded conversation. Your draft is still in the form.</p>}
-      <button className="project-secondary" disabled={loading} onClick={refresh}>Retry comments</button></div>}
-    {!data ? !loadError && <p role="status">Loading comments…</p> : <>
-        {data.nextCursor && <button className="project-secondary" disabled={loading} onClick={() => setPages(value => value + 1)}>Load older comments</button>}
-        {data.comments.length ? <ol className="comment-list">{data.comments.map(comment => <CommentEntry key={comment.id} comment={comment} canDelete={!archived && comment.author.id === data.viewerId}
+    <div className="comment-heading"><h3 ref={heading} id="task-comments-title" tabIndex={-1}>Comments</h3>
+      {data && <span className="comment-count">{data.comments.length.toLocaleString()} {data.comments.length === 1 ? "comment" : "comments"} loaded</span>}
+    </div>
+    <div className={`comment-sync ${loadError ? "comment-sync-failed" : ""}`}>
+      <p role="status">{loading ? data ? "Updating conversation…" : "Loading comments…" : loadError ? "Conversation could not be updated." : "Conversation is up to date."}</p>
+      {loadError && <div className="comment-load-feedback"><p role="alert">Could not load comments.</p>
+        {data && <p>Showing the last loaded conversation. Your draft is still in the form.</p>}
+        <button type="button" className="project-secondary" aria-disabled={loading} onClick={event => loadComments(event.currentTarget)}>{loading ? "Retrying comments…" : "Retry comments"}</button>
+      </div>}
+    </div>
+    {data && <div className="comment-conversation" aria-busy={loading}>
+        {data.nextCursor && <button type="button" className="project-secondary comment-load-older" aria-disabled={loading} onClick={event => loadComments(event.currentTarget, true)}>{loading ? "Loading conversation…" : "Load older comments"}</button>}
+        {data.comments.length ? <ol ref={list} className="comment-list">{data.comments.map(comment => <CommentEntry key={comment.id} comment={comment} canDelete={!archived && comment.author.id === data.viewerId}
           confirming={confirming === comment.id} pending={Boolean(pending)}
           onOpen={() => { setError(""); setNotice(""); setConfirming(comment.id); }} onCancel={() => setConfirming(null)} onDelete={() => remove(comment.id)} />)}</ol> : <p>No comments yet.</p>}
-      </>}
+      </div>}
     {error && <p role="alert">{error}</p>}
     {notice && <p className="form-success" role="status">{notice}</p>}
     {!archived && <form className="project-form comment-form" onSubmit={post} aria-busy={pending === "post"}>
@@ -136,7 +177,7 @@ function CommentEntry({ comment, canDelete, confirming, pending, onOpen, onCance
   onOpen: () => void; onCancel: () => void; onDelete: () => Promise<void>;
 }) {
   const trigger = useFormReturnFocus(confirming);
-  return <li data-comment-id={comment.id}>
+  return <li data-comment-id={comment.id} tabIndex={-1}>
     <div className="comment-byline"><strong>{comment.author.name}</strong><time dateTime={comment.createdAt}>{formatTimestamp(comment.createdAt)}</time></div>
     <p className="comment-body">{comment.body}</p>
     {canDelete && (confirming
