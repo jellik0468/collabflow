@@ -34,6 +34,11 @@ export function TaskComments({ workspaceId, projectId, taskId, archived }: {
   const [body, setBody] = useState("");
   const [pending, setPending] = useState<"post" | "delete" | null>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const postForm = useRef<HTMLFormElement>(null);
+  const postError = useRef<HTMLParagraphElement>(null);
+  const postFinished = useRef(false);
+  const postErrorId = useId();
+  const [bodyInvalid, setBodyInvalid] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const writing = useRef(false);
   const restoreAfterDelete = useRef(false);
@@ -92,12 +97,23 @@ export function TaskComments({ workspaceId, projectId, taskId, archived }: {
   }
 
   useEffect(() => {
-    if (!pending && notice === "Comment added.") textarea.current?.focus();
+    if (!pending && postFinished.current) {
+      postFinished.current = false;
+      if (document.activeElement === document.body || postForm.current?.contains(document.activeElement)) {
+        focusFeedback(textarea.current ?? heading.current);
+      }
+    }
     if (!pending && restoreAfterDelete.current) {
       restoreAfterDelete.current = false;
       if (document.activeElement === document.body) focusFeedback(textarea.current ?? heading.current);
     }
   }, [pending, notice]);
+
+  useEffect(() => {
+    if (!pending && error && (document.activeElement === document.body || postForm.current?.contains(document.activeElement))) {
+      focusFeedback((bodyInvalid ? textarea.current : postError.current) ?? heading.current);
+    }
+  }, [error, bodyInvalid, pending]);
 
   useEffect(() => {
     if (pending || !confirming || !data || data.comments.some(comment => comment.id === confirming)) return;
@@ -110,7 +126,8 @@ export function TaskComments({ workspaceId, projectId, taskId, archived }: {
   async function post(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (writing.current) return;
-    if (!body.trim()) { setError("Enter a comment."); return; }
+    if (!body.trim()) { setBodyInvalid(true); setNotice(""); setError("Enter a comment."); return; }
+    setBodyInvalid(false);
     writing.current = true;
     setPending("post");
     setError("");
@@ -121,6 +138,7 @@ export function TaskComments({ workspaceId, projectId, taskId, archived }: {
       });
       setData(current => current && ({ ...current, comments: current.comments.some(item => item.id === comment.id) ? current.comments : [...current.comments, comment] }));
       setBody("");
+      postFinished.current = true;
       setNotice("Comment added.");
       refresh();
     } catch (error) { setError(error instanceof Error ? error.message : "Could not post comment."); }
@@ -131,6 +149,7 @@ export function TaskComments({ workspaceId, projectId, taskId, archived }: {
     if (writing.current) return;
     writing.current = true;
     setPending("delete");
+    setBodyInvalid(false);
     setError("");
     setNotice("");
     try {
@@ -159,14 +178,15 @@ export function TaskComments({ workspaceId, projectId, taskId, archived }: {
         {data.nextCursor && <button type="button" className="project-secondary comment-load-older" aria-disabled={loading} onClick={event => loadComments(event.currentTarget, true)}>{loading ? "Loading conversation…" : "Load older comments"}</button>}
         {data.comments.length ? <ol ref={list} className="comment-list">{data.comments.map(comment => <CommentEntry key={comment.id} comment={comment} canDelete={!archived && comment.author.id === data.viewerId}
           confirming={confirming === comment.id} pending={Boolean(pending)}
-          onOpen={() => { setError(""); setNotice(""); setConfirming(comment.id); }} onCancel={() => setConfirming(null)} onDelete={() => remove(comment.id)} />)}</ol> : <p>No comments yet.</p>}
+          onOpen={() => { setBodyInvalid(false); setError(""); setNotice(""); setConfirming(comment.id); }} onCancel={() => setConfirming(null)} onDelete={() => remove(comment.id)} />)}</ol> : <p>No comments yet.</p>}
       </div>}
-    {error && <p role="alert">{error}</p>}
+    {archived && error && <p role="alert">{error}</p>}
     {notice && <p className="form-success" role="status">{notice}</p>}
-    {!archived && <form className="project-form comment-form" onSubmit={post} aria-busy={pending === "post"}>
-      <label>Add a comment<textarea ref={textarea} aria-describedby={hintId} value={body} onChange={event => setBody(event.target.value)} required maxLength={2000} rows={3} disabled={Boolean(pending)} /></label>
+    {!archived && <form ref={postForm} className="project-form comment-form" onSubmit={post} aria-busy={pending === "post"} aria-describedby={error ? postErrorId : undefined}>
+      {error && <p ref={postError} id={postErrorId} className="save-form-error" role="alert" tabIndex={-1}>{error}</p>}
+      <label>Add a comment<textarea ref={textarea} aria-invalid={bodyInvalid || undefined} aria-describedby={`${hintId}${bodyInvalid ? ` ${postErrorId}` : ""}`} value={body} onChange={event => { setBody(event.target.value); setBodyInvalid(false); setError(""); setNotice(""); }} required maxLength={2000} rows={3} disabled={Boolean(pending)} /></label>
       <small id={hintId} className="form-hint">{body.length.toLocaleString()} / 2,000 characters. If posting fails, your text stays in this form.</small>
-      <button className="primary-button" disabled={Boolean(pending) || !body.trim()}>{pending === "post" ? "Posting…" : "Post comment"}</button>
+      <button className="primary-button" aria-disabled={Boolean(pending)}>{pending === "post" ? "Posting…" : "Post comment"}</button>
     </form>}
     {archived && <p>Comments are read-only in archived projects.</p>}
   </section>;
