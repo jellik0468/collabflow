@@ -28,9 +28,13 @@ test("comment drafts survive failures and confirmed writes remain visible during
   await expect(comments.getByText("Existing conversation stays visible.", { exact: true })).toBeVisible();
   const draft = comments.getByLabel("Add a comment");
   const submit = comments.getByRole("button", { name: "Post comment", exact: true });
-  await expect(submit).toBeDisabled();
+  await submit.click();
+  await expect(draft).toBeFocused();
+  expect(await draft.evaluate(el => (el as HTMLTextAreaElement).validity.valueMissing)).toBe(true);
   await draft.fill("   ");
-  await expect(submit).toBeDisabled();
+  await submit.click();
+  await expect(draft).toHaveAttribute("aria-invalid", "true");
+  await expect(comments.getByRole("alert")).toHaveText("Enter a comment.");
   await draft.fill("x".repeat(2000));
   await expect(comments.getByText(/2,000 \/ 2,000 characters/)).toBeVisible();
   const body = "Keep this draft after a failed post.\n\nThen confirm the saved comment.";

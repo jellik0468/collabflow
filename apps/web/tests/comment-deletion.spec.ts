@@ -193,7 +193,7 @@ test("an open deletion confirmation waits for an in-flight comment post", async 
   posting.release();
   await expect(panel.getByText("New comment before deletion", { exact: true })).toBeVisible();
   await expect(confirm).toBeEnabled();
-  await expect(draft).toBeFocused();
+  await expect(confirm).toBeFocused();
   await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(row.getByRole("button", { name: "Delete comment", exact: true })).toBeFocused();
 });

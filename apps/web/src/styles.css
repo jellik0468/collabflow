@@ -524,3 +524,6 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .dark .comment-count { background: #30294c; color: #d0c6ff; }
 .dark .comment-sync { background: #1d2536; border-color: #424c64; }
 .dark .comment-sync-failed { background: #302430; border-color: #805264; }
+
+.comment-form textarea[aria-invalid="true"] { border-color: #b33450; }
+.dark .comment-form textarea[aria-invalid="true"] { border-color: #eb91a6; }
