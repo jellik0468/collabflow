@@ -527,3 +527,7 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 
 .comment-form textarea[aria-invalid="true"] { border-color: #b33450; }
 .dark .comment-form textarea[aria-invalid="true"] { border-color: #eb91a6; }
+
+.auth-card .primary-button[aria-disabled="true"] { opacity: .65; cursor: wait; }
+.invitation-accept { overflow-wrap: anywhere; }
+.invitation-accept .save-form-error { margin: 1rem 0; }

@@ -145,7 +145,17 @@ test("manages workspaces, projects and tasks across reloads", async ({ page, bas
   const status = page.getByRole("combobox", { name: "Status for Verify rollout" });
   await expect(done.getByRole("link", { name: /Verify rollout/ })).toBeVisible();
   if (isMobile) await status.selectOption("TODO");
-  else await taskLink.dragTo(todo);
+  else {
+    // Keep both endpoints visible before pressing the pointer: scrolling the
+    // destination during the gesture can prevent Chromium from starting a drag.
+    await page.locator(".project-board").evaluate(element => element.scrollIntoView({ block: "center", inline: "nearest" }));
+    const [moveResponse] = await Promise.all([
+      page.waitForResponse(response => response.request().method() === "PATCH"
+        && response.url().endsWith(`/tasks/${activeTaskUrl.searchParams.get("task")}/status`), { timeout: 5000 }),
+      taskLink.dragTo(todo, { sourcePosition: { x: 20, y: 10 }, targetPosition: { x: 20, y: 70 } }),
+    ]);
+    expect(moveResponse.status()).toBe(200);
+  }
   await expect(todo.getByRole("link", { name: /Verify rollout/ })).toBeVisible();
   await expect(teammate.getByRole("region", { name: "To do column" }).getByRole("link", { name: /Verify rollout/ })).toBeVisible();
   await teammate.close();
