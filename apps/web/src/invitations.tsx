@@ -1,5 +1,6 @@
 import { MailPlus, RefreshCw, Users } from "lucide-react";
 import { apiFetch } from "./api";
+import { focusFeedback } from "./focus-feedback";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import type { User } from "./auth";
@@ -25,7 +26,19 @@ export function WorkspaceMembers({ workspace }: { workspace: { id: string; name:
   const [notice, setNotice] = useState("");
   const emailInput = useRef<HTMLInputElement>(null);
   const invitationHintId = useId();
-  useEffect(() => { if (!pending && notice === "Invitation sent.") emailInput.current?.focus(); }, [pending, notice]);
+  const invitationErrorId = useId();
+  const invitationForm = useRef<HTMLFormElement>(null);
+  const invitationError = useRef<HTMLParagraphElement>(null);
+  const sending = useRef(false);
+  const sent = useRef(false);
+  useEffect(() => {
+    if (pending) return;
+    const canFocus = document.activeElement === document.body || invitationForm.current?.contains(document.activeElement);
+    if (sent.current) {
+      sent.current = false;
+      if (canFocus) focusFeedback(emailInput.current);
+    } else if (error && canFocus) focusFeedback(invitationError.current);
+  }, [pending, error, notice]);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -41,9 +54,10 @@ export function WorkspaceMembers({ workspace }: { workspace: { id: string; name:
   }, [workspace.id, attempt]);
   async function invite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (sending.current) return;
     const form = event.currentTarget;
     const email = String(new FormData(form).get("email"));
+    sending.current = true;
     setPending(true);
     setError("");
     setNotice("");
@@ -52,9 +66,10 @@ export function WorkspaceMembers({ workspace }: { workspace: { id: string; name:
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }),
       });
       form.reset();
+      sent.current = true;
       setNotice("Invitation sent.");
     } catch (error) { setError(error instanceof Error ? error.message : "Could not send invitation."); }
-    finally { setPending(false); }
+    finally { sending.current = false; setPending(false); }
   }
   return <div className="members-page">
     <div className="page-heading"><div><h1>Members</h1><p>People working together in <strong>{workspace.name}</strong>.</p></div></div>
@@ -78,13 +93,13 @@ export function WorkspaceMembers({ workspace }: { workspace: { id: string; name:
       </section>
       <section className="panel members-invitations" aria-labelledby="members-invitation-heading">
         <span className="members-invite-icon" aria-hidden="true"><MailPlus size={22} /></span>
-        {workspace.role === "OWNER" ? <form className="project-form invitation-form" onSubmit={invite} aria-busy={pending}>
+        {workspace.role === "OWNER" ? <form ref={invitationForm} className="project-form invitation-form" onSubmit={invite} aria-busy={pending} aria-describedby={error ? invitationErrorId : undefined}>
           <h2 id="members-invitation-heading">Invite a teammate</h2>
-          <label>Email address<input ref={emailInput} aria-describedby={invitationHintId} autoComplete="email" spellCheck={false} type="email" name="email" required maxLength={254} disabled={pending} /></label>
+          {error && <p ref={invitationError} id={invitationErrorId} className="save-form-error" role="alert" tabIndex={-1}>{error}</p>}
+          <label>Email address<input ref={emailInput} aria-describedby={invitationHintId} autoComplete="email" spellCheck={false} type="email" name="email" required maxLength={254} disabled={pending} onChange={() => { setError(""); setNotice(""); }} /></label>
           <p id={invitationHintId} className="form-hint">Invited teammates join as members. Invitations expire after seven days.</p>
-          {error && <p role="alert">{error}</p>}
           {notice && <p className="form-success" role="status">{notice}</p>}
-          <button className="primary-button" disabled={pending}>{pending ? "Sending…" : "Send invitation"}</button>
+          <button className="primary-button" aria-disabled={pending}>{pending ? "Sending…" : "Send invitation"}</button>
         </form> : <><h2 id="members-invitation-heading">Inviting teammates</h2><p>Workspace owners manage invitations. Ask an owner to invite someone to this workspace.</p></>}
       </section>
     </div>
@@ -98,7 +113,23 @@ export function AcceptInvitation({ user }: { user: User | null }) {
   const [error, setError] = useState("");
   const [joined, setJoined] = useState<{ id: string; name: string } | null>(null);
   const next = encodeURIComponent("/invite" + location.hash);
+  const accepting = useRef(false);
+  const acceptButton = useRef<HTMLButtonElement>(null);
+  const acceptError = useRef<HTMLParagraphElement>(null);
+  const joinedHeading = useRef<HTMLHeadingElement>(null);
+  const acceptErrorId = useId();
+  const joinedMessageId = useId();
+  useEffect(() => {
+    if (!pending && error && (document.activeElement === document.body || document.activeElement === acceptButton.current)) {
+      focusFeedback(acceptError.current);
+    }
+  }, [error, pending]);
+  useEffect(() => {
+    if (joined && document.activeElement === document.body) focusFeedback(joinedHeading.current);
+  }, [joined]);
   async function accept() {
+    if (accepting.current) return;
+    accepting.current = true;
     setPending(true);
     setError("");
     try {
@@ -109,16 +140,16 @@ export function AcceptInvitation({ user }: { user: User | null }) {
       setJoined(data.workspace);
       window.history.replaceState(null, "", "/invite");
     } catch (error) { setError(error instanceof Error ? error.message : "Could not accept invitation."); }
-    finally { setPending(false); }
+    finally { accepting.current = false; setPending(false); }
   }
-  return <main className="auth-layout"><section className="auth-card">
-    <h1>{joined ? "Workspace joined" : "Workspace invitation"}</h1>
-    {joined ? <><p>You joined {joined.name}.</p><Link className="primary-button" to="/app">Open workspace</Link></>
+  return <main className="auth-layout"><section className="auth-card invitation-accept">
+    <h1 ref={joinedHeading} tabIndex={joined ? -1 : undefined} aria-describedby={joined ? joinedMessageId : undefined}>{joined ? "Workspace joined" : "Workspace invitation"}</h1>
+    {joined ? <><p id={joinedMessageId}>You joined {joined.name}.</p><Link className="primary-button" to="/app">Open workspace</Link></>
       : !/^[A-Za-z0-9_-]{43}$/.test(token) ? <><p role="alert">This invitation link is incomplete.</p><Link to="/app">Open CollabFlow</Link></>
       : user ? <>
         <p>Signed in as {user.email}. Use the account matching the invitation email.</p>
-        {error && <p role="alert">{error}</p>}
-        <button className="primary-button" disabled={pending} onClick={accept}>{pending ? "Joining…" : "Accept invitation"}</button>
+        {error && <p ref={acceptError} id={acceptErrorId} className="save-form-error" role="alert" tabIndex={-1}>{error}</p>}
+        <button ref={acceptButton} className="primary-button" aria-disabled={pending} aria-busy={pending} aria-describedby={error ? acceptErrorId : undefined} onClick={accept}>{pending ? "Joining…" : "Accept invitation"}</button>
       </> : <>
         <p>Sign in or create an account with the email address that received this invitation.</p>
         <div className="project-actions"><Link className="primary-button" to={`/login?next=${next}`}>Sign in</Link>
