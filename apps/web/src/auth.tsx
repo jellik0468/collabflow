@@ -1,5 +1,6 @@
 import { advanceSessionRevision } from "./api";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { focusFeedback } from "./focus-feedback";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Command, LogOut } from "lucide-react";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -95,6 +96,23 @@ export function AuthPage({ mode, user, onUser }: {
   const navigate = useNavigate();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const form = useRef<HTMLFormElement>(null);
+  const errorSummary = useRef<HTMLParagraphElement>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const passwordInput = useRef<HTMLInputElement>(null);
+  const submitting = useRef(false);
+  const submission = useRef<AbortController | null>(null);
+  useEffect(() => () => { submission.current?.abort(); submission.current = null; }, []);
+  const [invalidField, setInvalidField] = useState<"name" | "password" | null>(null);
+  const errorId = useId();
+  const passwordHintId = useId();
+  const passwordLabelId = useId();
+  useEffect(() => {
+    if (!pending && error && (document.activeElement === document.body || form.current?.contains(document.activeElement))) {
+      focusFeedback(invalidField === "name" ? nameInput.current : invalidField === "password" ? passwordInput.current : errorSummary.current);
+    }
+  }, [pending, error, invalidField]);
+  function clearError() { setError(""); setInvalidField(null); }
   const register = mode === "register";
   const next = params.get("next") ?? "";
   const destination = /^\/(?:app(?:[/?#]|$)|invite(?:#|$))/.test(next) && !next.includes("\\") ? next : "/app";
@@ -102,24 +120,37 @@ export function AuthPage({ mode, user, onUser }: {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError("");
+    if (submitting.current) return;
+    clearError();
     const data = new FormData(event.currentTarget);
+    if (register && !String(data.get("name")).trim()) {
+      setInvalidField("name");
+      setError("Enter your full name.");
+      return;
+    }
     const password = String(data.get("password"));
     if (register && new TextEncoder().encode(password).length > 72) {
+      setInvalidField("password");
       setError("Use a shorter password. The limit is 72 bytes.");
       return;
     }
+    submitting.current = true;
+    const controller = new AbortController();
+    submission.current = controller;
     setPending(true);
     try {
-      const result = await authRequest(mode, Object.fromEntries(data));
+      const result = await authRequest(mode, Object.fromEntries(data), controller.signal);
+      if (controller.signal.aborted) return;
       if (!result) throw new Error("Your session could not be started. Try again.");
       onUser(result);
       announceSessionChange();
       navigate(destination, { replace: true });
     } catch (error) {
-      setError(error instanceof AuthError ? error.message : "Could not connect. Try again.");
+      if (!controller.signal.aborted) setError(error instanceof AuthError ? error.message : "Could not connect. Try again.");
     } finally {
-      setPending(false);
+      submitting.current = false;
+      if (submission.current === controller) submission.current = null;
+      if (!controller.signal.aborted) setPending(false);
     }
   }
 
@@ -127,14 +158,16 @@ export function AuthPage({ mode, user, onUser }: {
     <section className="auth-card" aria-labelledby="auth-title">
       <div className="brand"><div className="brand-mark"><Command size={19} /></div><span>collab<span className="brand-accent">flow</span></span></div>
       <h1 id="auth-title">{register ? "Create your account" : "Sign in to CollabFlow"}</h1>
-      <form className="auth-form" onSubmit={submit}>
-        {register && <label>Full name<input name="name" autoComplete="name" maxLength={80} required /></label>}
-        <label>Email address<input name="email" type="email" autoComplete="email" maxLength={254} required /></label>
-        <label>Password<input name="password" type="password" autoComplete={register ? "new-password" : "current-password"} minLength={register ? 10 : undefined} maxLength={128} required />
-          {register && <small>Use at least 10 characters.</small>}
+      <form ref={form} className="auth-form" onSubmit={submit} onChange={clearError} aria-busy={pending} aria-describedby={error ? errorId : undefined}>
+        {error && <p ref={errorSummary} id={errorId} className="auth-error" role="alert" tabIndex={-1}>{error}</p>}
+        {register && <label>Full name<input ref={nameInput} name="name" autoComplete="name" maxLength={80} required disabled={pending}
+          aria-invalid={invalidField === "name" || undefined} aria-describedby={invalidField === "name" ? errorId : undefined} /></label>}
+        <label>Email address<input name="email" type="email" autoComplete="email" maxLength={254} required disabled={pending} /></label>
+        <label><span id={passwordLabelId}>Password</span><input aria-labelledby={passwordLabelId} ref={passwordInput} name="password" type="password" autoComplete={register ? "new-password" : "current-password"} minLength={register ? 10 : undefined} maxLength={128} required disabled={pending}
+          aria-invalid={invalidField === "password" || undefined} aria-describedby={register ? `${passwordHintId}${invalidField === "password" ? ` ${errorId}` : ""}` : undefined} />
+          {register && <small id={passwordHintId}>Use at least 10 characters.</small>}
         </label>
-        {error && <p className="auth-error" role="alert">{error}</p>}
-        <button className="primary-button" disabled={pending}>{pending ? "Please wait…" : register ? "Create account" : "Sign in"}</button>
+        <button className="primary-button" aria-disabled={pending}>{pending ? "Please wait…" : register ? "Create account" : "Sign in"}</button>
       </form>
       <p className="auth-switch">{register ? "Have an account? " : "New to CollabFlow? "}
         <Link to={`/${register ? "login" : "register"}${next ? `?next=${encodeURIComponent(next)}` : ""}`}>{register ? "Sign in" : "Create an account"}</Link>

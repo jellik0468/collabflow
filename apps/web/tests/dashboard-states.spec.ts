@@ -1,17 +1,12 @@
-import { PrismaClient } from "@prisma/client";
-import bcrypt from "bcryptjs";
+import { seedSession } from "./fixtures/session";
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
 const accountName = "Alexandra".repeat(8);
 test.beforeEach(async ({ page, baseURL }) => {
   const email = `${randomUUID()}.${"portfolio".repeat(3)}@example.test`;
-  const prisma = new PrismaClient();
-  try {
-    await prisma.user.create({ data: { name: accountName, email, passwordHash: await bcrypt.hash("browser-test-password", 12) } });
-  } finally { await prisma.$disconnect(); }
+  await seedSession(page, baseURL!, accountName, email);
   const headers = { Origin: baseURL! };
-  expect((await page.request.post("/api/auth/login", { headers, data: { email, password: "browser-test-password" } })).status()).toBe(200);
   expect((await page.request.post("/api/workspaces", { headers, data: { name: "Product studio" } })).status()).toBe(201);
 });
 
