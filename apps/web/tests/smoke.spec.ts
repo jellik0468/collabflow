@@ -1,12 +1,8 @@
-import { randomUUID } from "node:crypto";
+import { seedSession } from "./fixtures/session";
 import { expect, test } from "@playwright/test";
 
 test.beforeEach(async ({ page, baseURL }) => {
-  const response = await page.request.post("/api/auth/register", {
-    headers: { Origin: baseURL! },
-    data: { name: "Jamie Davis", email: `${randomUUID()}@example.test`, password: "browser-test-password" },
-  });
-  expect(response.status()).toBe(201);
+  await seedSession(page, baseURL!, "Jamie Davis");
 });
 
 test("first-run onboarding creates a real workspace and opens projects", async ({ page, isMobile }) => {
