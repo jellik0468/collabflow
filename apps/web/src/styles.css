@@ -541,3 +541,8 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .workspace-search-form input[aria-invalid="true"] { border-color: #b33450; }
 .dark .workspace-search-form input[aria-invalid="true"] { border-color: #eb91a6; }
 .search-results-grid { animation: content-enter var(--motion-enter) var(--motion-ease); }
+
+/* Inbox controls keep their focus target while requests are pending. */
+.notification-inbox button[aria-disabled="true"] { opacity: .65; cursor: wait; }
+.notification-list { animation: content-enter var(--motion-enter) var(--motion-ease); }
+.notification-list [role="alert"] { margin: 0; font-size: .8125rem; line-height: 1.6; }
