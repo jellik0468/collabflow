@@ -22,9 +22,31 @@ export function useMobileNavigation(open: boolean, close: () => void, sidebar: R
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const previousOverflow = document.body.style.overflow;
     const previousInert = content.inert;
-    if (!navigation.contains(document.activeElement)) navigation.querySelector<HTMLElement>(focusableSelector)?.focus();
+    if (!navigation.contains(document.activeElement)) navigation.querySelector<HTMLElement>(focusableSelector)?.focus({ preventScroll: true });
     content.inert = true;
     document.body.style.overflow = "hidden";
+    let revealFrame: number | undefined;
+    const revealFocusedControl = () => {
+      if (revealFrame !== undefined) cancelAnimationFrame(revealFrame);
+      revealFrame = requestAnimationFrame(() => {
+        revealFrame = undefined;
+        const target = document.activeElement;
+        if (!(target instanceof HTMLElement) || target === navigation || !navigation.contains(target)) return;
+        const bounds = target.getBoundingClientRect();
+        const menu = navigation.getBoundingClientRect();
+        const top = Math.max(0, menu.top) + 8;
+        const bottom = Math.min(window.innerHeight, menu.bottom) - 8;
+        // A viewport resize can finish after native focus scrolling. Reveal the
+        // control using the current layout, without scrolling the locked page.
+        if (bounds.bottom > bottom) navigation.scrollTop += bounds.bottom - bottom;
+        else if (bounds.top < top) navigation.scrollTop += bounds.top - top;
+      });
+    };
+    const observer = new ResizeObserver(revealFocusedControl);
+    observer.observe(navigation);
+    navigation.addEventListener("focusin", revealFocusedControl);
+    window.addEventListener("resize", revealFocusedControl);
+    revealFocusedControl();
     const keydown = (event: KeyboardEvent) => {
       if (event.key === "Escape") { event.preventDefault(); close(); }
       if (event.key !== "Tab") return;
@@ -34,11 +56,16 @@ export function useMobileNavigation(open: boolean, close: () => void, sidebar: R
       const boundary = event.shiftKey ? controls[0] : controls[controls.length - 1];
       if (document.activeElement === boundary || !navigation.contains(document.activeElement)) {
         event.preventDefault();
-        (target ?? navigation).focus();
+        (target ?? navigation).focus({ preventScroll: true });
+        revealFocusedControl();
       }
     };
     document.addEventListener("keydown", keydown);
     return () => {
+      observer.disconnect();
+      navigation.removeEventListener("focusin", revealFocusedControl);
+      window.removeEventListener("resize", revealFocusedControl);
+      if (revealFrame !== undefined) cancelAnimationFrame(revealFrame);
       content.inert = previousInert;
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", keydown);

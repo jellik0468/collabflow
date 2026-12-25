@@ -110,12 +110,23 @@ test("an empty overview creates a real task and shows an honest completed state"
 
 test("overview waits for real data, retains failed summaries and receives live task updates", async ({ page, baseURL, isMobile }) => {
   const { path, api, tasks } = await seed(page, baseURL!, isMobile);
-  let fail = true;
+  let mode: "initial" | "ready" | "fail" = "initial";
+  // Socket subscription can trigger an automatic refresh before the manual
+  // retry. Only gate requests once the user has actually clicked its control.
+  await page.addInitScript(() => {
+    document.addEventListener("click", event => {
+      if (event.target instanceof HTMLButtonElement && event.target.closest(".project-load-state")) {
+        document.documentElement.dataset.overviewRetry = "requested";
+      }
+    }, true);
+  });
   let release = () => {};
   const held = new Promise<void>(resolve => { release = resolve; });
   await page.route(api, async route => {
-    if (fail) await route.fulfill({ status: 503, contentType: "application/json", body: "{}" });
-    else { await held; await route.continue(); }
+    const manualRetry = mode === "initial" && await page.evaluate(() => document.documentElement.dataset.overviewRetry === "requested");
+    if (mode === "fail" || (mode === "initial" && !manualRetry)) {
+      await route.fulfill({ status: 503, contentType: "application/json", body: "{}" });
+    } else { if (mode === "initial") await held; await route.continue(); }
   });
   await page.goto(`${path}?view=overview`);
   const taskSection = page.getByRole("region", { name: "Project tasks", exact: true });
@@ -123,14 +134,14 @@ test("overview waits for real data, retains failed summaries and receives live t
   const overview = page.getByRole("region", { name: "Project overview", exact: true });
   await expect(overview).toHaveCount(0);
   await expect(page.getByText("Ready for the first task", { exact: true })).toHaveCount(0);
-  fail = false;
   await taskSection.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(taskSection.getByRole("status")).toHaveText("Loading tasks…");
   await expect(overview).toHaveCount(0);
+  mode = "ready";
   release();
   await expect(overview.getByRole("region", { name: "Total tasks", exact: true }).getByText("4", { exact: true })).toBeVisible();
   await expect(taskSection.getByText("Live updates connected", { exact: true })).toBeVisible();
-  fail = true;
+  mode = "fail";
   await taskSection.getByRole("button", { name: "Refresh tasks", exact: true }).click();
   await expect(taskSection.getByRole("alert")).toHaveText("Could not refresh tasks.");
   await expect(overview.getByText("Showing the last loaded task summary.", { exact: true })).toBeVisible();
@@ -138,7 +149,7 @@ test("overview waits for real data, retains failed summaries and receives live t
   await expect(overview.getByText("25% complete", { exact: true })).toBeVisible();
   const viewList = overview.getByRole("button", { name: "View task list", exact: true });
   await viewList.focus();
-  fail = false;
+  mode = "ready";
   const response = await page.request.patch(`${path.replace("/app/", "/api/")}/tasks/${tasks[0].id}/status`, {
     headers: { Origin: baseURL! }, data: { status: "DONE" },
   });
