@@ -546,3 +546,45 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .notification-inbox button[aria-disabled="true"] { opacity: .65; cursor: wait; }
 .notification-list { animation: content-enter var(--motion-enter) var(--motion-ease); }
 .notification-list [role="alert"] { margin: 0; font-size: .8125rem; line-height: 1.6; }
+
+/* Project summaries use the same data and controls as the board and list. */
+.project-overview { display: grid; gap: 1.25rem; animation: content-enter var(--motion-enter) var(--motion-ease); }
+.overview-heading h3 { margin: 0 0 .35rem; font-size: 1.1rem; font-weight: 700; }
+.overview-caption { margin: 0; color: #59677e; font-size: .8125rem; line-height: 1.6; overflow-wrap: anywhere; }
+.overview-heading .overview-caption + .overview-caption { margin-top: .35rem; }
+.overview-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; margin: 0; }
+.overview-stats .stat-card { min-width: 0; padding: 1rem; gap: .4rem; box-shadow: none; }
+.overview-stats .stat-card > span { color: #59677e; font-size: .75rem; line-height: 1.5; }
+.overview-stats .stat-card strong { font-size: 1.65rem; font-variant-numeric: tabular-nums; }
+.overview-grid { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 1rem; align-items: start; }
+.overview-completion, .overview-work { min-width: 0; padding: clamp(1rem, 2vw, 1.3rem); border: 1px solid #e4e1f1; border-radius: .85rem; }
+.overview-completion { background: #f8f6ff; }
+.overview-completion h4, .overview-work h4 { display: flex; align-items: center; gap: .5rem; margin: 0; font-size: .9rem; font-weight: 700; }
+.overview-completion-value { margin: .85rem 0 .35rem; color: #5142bd; font-size: clamp(1.5rem, 2.5vw, 2rem); font-weight: 750; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.overview-no-progress { font-size: 1.15rem; letter-spacing: -.015em; }
+.overview-progress { appearance: none; display: block; width: 100%; height: .6rem; margin: .9rem 0 0; border: 0; border-radius: 999px; overflow: hidden; background: #e6e3f2; color: #6959e1; accent-color: #6959e1; }
+.overview-progress::-webkit-progress-bar { background: #e6e3f2; border-radius: 999px; }
+.overview-progress::-webkit-progress-value { background: linear-gradient(90deg, #6959e1, #9279e6); border-radius: 999px; }
+.overview-progress::-moz-progress-bar { background: linear-gradient(90deg, #6959e1, #9279e6); border-radius: 999px; }
+.overview-open-count { margin-left: auto; padding: .1rem .5rem; border-radius: 999px; background: #f0edff; color: #5546bf; font-size: .75rem; }
+.overview-task-list { margin: .9rem 0 .75rem; }
+.overview-task-list a { align-items: start; gap: .65rem; }
+.overview-task-list a > span { flex: 1; min-width: 0; }
+.overview-task-list strong { font-size: .85rem; line-height: 1.5; }
+.overview-task-list small { color: #59677e; font-size: .75rem; line-height: 1.6; }
+.overview-task-list svg, .overview-work h4 > svg { flex-shrink: 0; color: #7160c4; }
+.overview-work > .project-secondary { margin-top: .5rem; }
+.overview-empty { display: grid; justify-items: start; gap: .75rem; }
+.overview-state-icon { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: .8rem; background: #f0edff; color: #6250c5; }
+.dark .overview-caption, .dark .overview-stats .stat-card > span, .dark .overview-task-list small { color: #b8c1d3; }
+.dark .overview-completion { background: #27243e; border-color: #48445f; }
+.dark .overview-work { background: #1d2536; border-color: #424c64; }
+.dark .overview-completion-value { color: #c5b7ff; }
+.dark .overview-state-icon, .dark .overview-open-count { background: #302a58; color: #c5b7ff; }
+.dark .overview-task-list svg, .dark .overview-work h4 > svg { color: #c5b7ff; }
+.dark .overview-progress { background: #46445d; color: #b6a7ff; accent-color: #b6a7ff; }
+.dark .overview-progress::-webkit-progress-bar { background: #46445d; }
+.dark .overview-progress::-webkit-progress-value { background: linear-gradient(90deg, #9e8af7, #c5b7ff); }
+.dark .overview-progress::-moz-progress-bar { background: linear-gradient(90deg, #9e8af7, #c5b7ff); }
+@media (max-width: 900px) { .overview-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1100px) { .overview-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
