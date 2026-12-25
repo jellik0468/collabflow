@@ -35,6 +35,19 @@ test("mobile navigation contains focus, blocks background shortcuts and adapts t
   await page.keyboard.press("Tab");
   await expect(close).toBeFocused();
   await expect(close).toBeInViewport();
+  // Resizing can leave an already-focused footer control below the viewport.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.keyboard.press("Shift+Tab");
+  const signOut = page.getByRole("button", { name: "Sign out", exact: true });
+  await expect(signOut).toBeFocused();
+  await expect(signOut).toBeInViewport();
+  await page.setViewportSize({ width: 390, height: 240 });
+  await expect(signOut).toBeFocused();
+  await expect(signOut).toBeInViewport();
+  await page.screenshot({ path: test.info().outputPath("keyboard-short-menu.png") });
+  await page.keyboard.press("Tab");
+  await expect(close).toBeFocused();
+  await expect(close).toBeInViewport();
   await page.keyboard.press("Control+k");
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await close.click();
