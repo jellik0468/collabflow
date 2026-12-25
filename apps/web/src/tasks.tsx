@@ -4,6 +4,7 @@ import { ActionConfirmation } from "./action-confirmation";
 import { focusFeedback } from "./focus-feedback";
 import { useFormReturnFocus } from "./use-form-feedback";
 import { TaskComments } from "./comments";
+import { ProjectOverview } from "./project-overview";
 import { useProjectSync } from "./use-project-sync";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { CalendarDays, Plus, RefreshCw, UserRound, X } from "lucide-react";
@@ -194,16 +195,9 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
     <p className="sync-status" role="status">{connected ? "Live updates connected" : "Live updates disconnected. Reconnecting…"}</p>
     {notice && <p role="status">{notice}</p>}
     {moveError && <p role="alert">{moveError}</p>}
-    {!tasks.length && <p>No tasks in this project yet.</p>}
-    {view === "overview" ? <section className="project-overview" aria-label="Project overview">
-      <div className="stats">
-        {[{ label: "Total tasks", value: tasks.length },
-          ...lanes.map(([status, label]) => ({ label, value: tasks.filter(task => task.status === status).length }))].map(stat =>
-          <section className="stat-card" key={stat.label} aria-label={stat.label}><span>{stat.label}</span><strong>{stat.value}</strong></section>)}
-      </div>
-      <p>{tasks.length ? Math.round(tasks.filter(task => task.status === "DONE").length / tasks.length * 100) : 0}% complete</p>
-      <progress className="dashboard-progress" value={tasks.filter(task => task.status === "DONE").length} max={tasks.length || 1} aria-label="Project completion" />
-    </section> : listView ? <ul className="task-list task-list-view board-card-list">{tasks.map(task => taskCard(task, false))}</ul>
+    {!tasks.length && view !== "overview" && <p>No tasks in this project yet.</p>}
+    {view === "overview" ? <ProjectOverview tasks={tasks} assignees={assignees} archived={archived} loading={loading} stale={failed}
+      taskHref={id => `?${taskParams(id)}`} onCreate={() => setParams(taskParams(undefined, true))} onViewTasks={() => changeView("list")} /> : listView ? <ul className="task-list task-list-view board-card-list">{tasks.map(task => taskCard(task, false))}</ul>
       : <div className="project-board" aria-label="Kanban board">
         {lanes.map(([status, label]) => {
           const laneTasks = tasks.filter(task => task.status === status);
