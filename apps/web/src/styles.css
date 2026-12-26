@@ -588,3 +588,13 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .dark .overview-progress::-moz-progress-bar { background: linear-gradient(90deg, #9e8af7, #c5b7ff); }
 @media (max-width: 900px) { .overview-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1100px) { .overview-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Keep recovery feedback close to the refresh action without hiding usable work. */
+.dashboard-page-heading > div { min-width: 0; }
+.dashboard-page-heading h1 { overflow-wrap: anywhere; }
+.dashboard-page-heading > button { flex-shrink: 0; }
+.dashboard-refresh-feedback { display: grid; gap: 6px; margin: -8px 0 20px; font-size: 13px; color: #697387; }
+.dashboard-refresh-feedback p { margin: 0; }
+.dashboard-view [aria-disabled="true"], .dashboard-state [aria-disabled="true"] { cursor: progress; opacity: .7; }
+
+.dark .dashboard-refresh-feedback { color: #b5bed0; }

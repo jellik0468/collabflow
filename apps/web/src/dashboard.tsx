@@ -1,6 +1,7 @@
 import { formatDueDate } from "./date-format";
 import { apiFetch } from "./api";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { focusFeedback } from "./focus-feedback";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, CheckCheck, FolderKanban, RefreshCw } from "lucide-react";
 
@@ -19,36 +20,67 @@ export function WorkspaceDashboard({ workspace, myTasks = false }: {
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const refresh = () => { if (document.visibilityState === "visible") setAttempt(value => value + 1); };
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
-    };
+  const pending = useRef(true);
+  const manualControl = useRef<HTMLButtonElement | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const error = useRef<HTMLParagraphElement>(null);
+  const errorId = useId();
+  const refresh = useCallback(() => {
+    if (pending.current) return false;
+    pending.current = true;
+    setLoading(true);
+    setAttempt(value => value + 1);
+    return true;
   }, []);
+  const load = (control: HTMLButtonElement) => {
+    if (refresh()) manualControl.current = control;
+  };
+  useEffect(() => {
+    const resume = () => { if (document.visibilityState === "visible") refresh(); };
+    window.addEventListener("focus", resume);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      window.removeEventListener("focus", resume);
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, [refresh]);
   useEffect(() => {
     const controller = new AbortController();
+    pending.current = true;
     setLoading(true);
-    setFailed(false);
     apiFetch(`/api/workspaces/${workspace.id}/dashboard`, { cache: "no-store", signal: controller.signal })
       .then(async response => {
-        if (!response.ok) throw new Error("Dashboard unavailable");
+        if (!response.ok) {
+          // Never retain workspace content after authentication or access is denied.
+          if ([401, 403, 404].includes(response.status) && !controller.signal.aborted) setData(null);
+          throw new Error("Dashboard unavailable");
+        }
         return response.json() as Promise<Dashboard>;
       }).then(result => { if (!controller.signal.aborted) { setData(result); setFailed(false); } })
-      .catch(() => { if (!controller.signal.aborted) { setFailed(true); setData(null); } })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); })
+      .finally(() => {
+        if (!controller.signal.aborted) { pending.current = false; setLoading(false); }
+      });
     return () => controller.abort();
   }, [workspace.id, attempt]);
+  useEffect(() => {
+    const control = manualControl.current;
+    if (loading || !control) return;
+    manualControl.current = null;
+    if (document.activeElement === control || document.activeElement === document.body) {
+      focusFeedback(failed ? error.current : heading.current);
+    }
+  }, [loading, failed, data]);
   const projectsPath = `/app/workspaces/${workspace.id}/projects`;
-  if (!data) return <section className="panel dashboard-state" aria-label="Workspace dashboard" aria-busy={loading}>
+  if (!data) return <section className="panel dashboard-state" aria-label={myTasks ? "My tasks dashboard" : "Workspace dashboard"} aria-busy={loading}>
     <div className="dashboard-state-icon" aria-hidden="true"><RefreshCw size={24} /></div>
     {failed && !loading ? <>
-      <h1>Dashboard unavailable</h1><p role="alert">Could not load your workspace dashboard.</p>
+      <h1 ref={heading} tabIndex={-1}>{myTasks ? "My tasks unavailable" : "Dashboard unavailable"}</h1>
+      <p role="alert" ref={error} id={errorId} tabIndex={-1}>{myTasks ? "Could not load your assigned tasks." : "Could not load your workspace dashboard."}</p>
       <p>Your work is still saved. Check your connection and try again.</p>
-      <button className="primary-button" onClick={() => setAttempt(value => value + 1)}>Try again</button>
     </> : <p role="status">Loading your workspace dashboard…</p>}
+    {failed && <button className="primary-button" aria-disabled={loading} aria-describedby={!loading ? errorId : undefined}
+      onClick={event => load(event.currentTarget)}>{loading ? "Retrying dashboard…" : "Try again"}</button>}
   </section>;
   const { summary, projects, assignedTasks } = data;
   const stats = [
@@ -57,11 +89,15 @@ export function WorkspaceDashboard({ workspace, myTasks = false }: {
     { label: "Completed", value: summary.completedTasks, detail: `${summary.completionRate}% completion` },
     { label: "Active projects", value: summary.activeProjects, detail: "Across this workspace" },
   ];
-  return <>
-    <div className="page-heading"><div><h1>{myTasks ? "My tasks" : workspace.name}</h1>
+  return <section className="dashboard-view" aria-label={myTasks ? "My tasks dashboard" : "Workspace dashboard"} aria-busy={loading}>
+    <div className="page-heading dashboard-page-heading"><div><h1 ref={heading} tabIndex={-1}>{myTasks ? "My tasks" : workspace.name}</h1>
       <p>{myTasks ? "Your open tasks in this workspace." : "Your workspace at a glance."}</p></div>
-      <button className="project-secondary" disabled={loading} onClick={() => setAttempt(value => value + 1)}><RefreshCw size={16} />{loading ? "Refreshing…" : "Refresh dashboard"}</button>
+      <button className="project-secondary" aria-disabled={loading} aria-describedby={failed ? errorId : undefined} onClick={event => load(event.currentTarget)}><RefreshCw size={16} aria-hidden="true" />{loading ? "Refreshing…" : failed ? "Try again" : "Refresh dashboard"}</button>
     </div>
+    <div className="dashboard-refresh-feedback">{failed ? <>
+      <p role="alert" ref={error} id={errorId} tabIndex={-1}>{myTasks ? "Could not refresh your tasks." : "Could not refresh dashboard."}</p>
+      <p>Showing data from the last successful update.</p>
+    </> : <p role="status">{loading ? "Refreshing dashboard…" : "Dashboard is up to date."}</p>}</div>
     {!myTasks && <div className="stats">{stats.map(stat => <section className="stat-card" aria-label={stat.label} key={stat.label}>
       <span>{stat.label}</span><strong>{stat.value}</strong><small>{stat.detail}</small>
     </section>)}</div>}
@@ -98,5 +134,5 @@ export function WorkspaceDashboard({ workspace, myTasks = false }: {
         {summary.activeProjects > projects.length && <p className="dashboard-caption">Showing the 8 most recently updated projects.</p>}
       </section>}
     </div>
-  </>;
+  </section>;
 }
