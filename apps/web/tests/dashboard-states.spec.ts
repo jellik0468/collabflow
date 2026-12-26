@@ -43,18 +43,19 @@ test("account controls fit long details and dashboard empty states lead to proje
 });
 
 test("dashboard shows a loading state while a failed request is retried", async ({ page }) => {
-  let retrying = false;
+  await page.addInitScript(() => document.addEventListener("click", event => {
+    if (event.target instanceof HTMLButtonElement && event.target.closest(".dashboard-state")) document.documentElement.dataset.dashboardRetry = "yes";
+  }, true));
   let release: () => void = () => {};
   const resume = new Promise<void>(resolve => { release = resolve; });
   await page.route("**/api/workspaces/*/dashboard", async route => {
-    if (!retrying) await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Temporarily unavailable" }) });
+    if (!(await page.evaluate(() => document.documentElement.dataset.dashboardRetry === "yes"))) await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Temporarily unavailable" }) });
     else { await resume; await route.continue(); }
   });
   await page.goto("/app");
   await expect(page.getByRole("heading", { name: "Dashboard unavailable", exact: true })).toBeVisible();
   await expect.poll(() => page.locator(".dashboard-state").evaluate(el => el.getAnimations().every(animation => animation.playState === "finished"))).toBe(true);
   await page.screenshot({ path: test.info().outputPath("dashboard-error.png") });
-  retrying = true;
   await page.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(page.getByRole("status")).toHaveText("Loading your workspace dashboard…");
   await expect(page.getByRole("region", { name: "Workspace dashboard", exact: true })).toHaveAttribute("aria-busy", "true");
