@@ -1,3 +1,4 @@
+import { CompletionProgress } from "./completion-progress";
 import { formatDueDate } from "./date-format";
 import { apiFetch } from "./api";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -25,6 +26,7 @@ export function WorkspaceDashboard({ workspace, myTasks = false }: {
   const heading = useRef<HTMLHeadingElement>(null);
   const error = useRef<HTMLParagraphElement>(null);
   const errorId = useId();
+  const progressId = useId();
   const refresh = useCallback(() => {
     if (pending.current) return false;
     pending.current = true;
@@ -120,12 +122,24 @@ export function WorkspaceDashboard({ workspace, myTasks = false }: {
       </section>
       {!myTasks && <section className="panel dashboard-section" aria-label="Active project list">
         <div className="panel-heading"><h2>Active projects</h2><Link to={projectsPath}>View all <ArrowUpRight size={13} /></Link></div>
-        {projects.length ? <ul className="dashboard-task-list">{projects.map(project => <li key={project.id}>
-          <Link to={`${projectsPath}/${project.id}`}>
-            <FolderKanban size={18} /><span><strong>{project.name}</strong><small>{project.completedCount} of {project.taskCount} tasks completed</small></span>
-          </Link>
-          <progress className="dashboard-progress" value={project.completedCount} max={project.taskCount || 1} aria-label={`Completion for ${project.name}`} />
-        </li>)}</ul> : <div className="dashboard-empty">
+        {projects.length ? <ul className="dashboard-task-list dashboard-project-list">{projects.map(project => {
+          const descriptionId = `${progressId}-${project.id}`;
+          const percent = project.taskCount ? Math.round(project.completedCount / project.taskCount * 100) : null;
+          return <li key={project.id}>
+            <Link to={`${projectsPath}/${project.id}`}>
+              <FolderKanban size={18} aria-hidden="true" /><span><strong>{project.name}</strong></span>
+              <ArrowUpRight size={15} aria-hidden="true" />
+            </Link>
+            <div className="dashboard-progress-summary">
+              <span id={descriptionId}>{project.taskCount
+                ? `${project.completedCount} of ${project.taskCount} ${project.taskCount === 1 ? "task" : "tasks"} completed`
+                : "Add the first task to start tracking progress."}</span>
+              <span className="dashboard-progress-value" aria-hidden="true">{percent === null ? "No tasks yet" : `${percent}%`}</span>
+            </div>
+            <CompletionProgress className="dashboard-progress" completed={project.completedCount} total={project.taskCount}
+              label={`Completion for ${project.name}`} describedBy={descriptionId} />
+          </li>;
+        })}</ul> : <div className="dashboard-empty">
           <div className="dashboard-state-icon" aria-hidden="true"><FolderKanban size={24} /></div>
           <h3>No projects in this workspace yet.</h3>
           <p>Give your next idea a home. Create a project, then organize the work into tasks.</p>
