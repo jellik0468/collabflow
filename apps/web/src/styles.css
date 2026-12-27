@@ -142,7 +142,13 @@
 .dashboard-task-list small { display: block; margin-top: .3rem; font-size: .8rem; }
 .dashboard-task-list .priority { flex-shrink: 0; }
 .dashboard-task-list a:hover strong { text-decoration: underline; }
-.dashboard-progress { display: block; width: 100%; height: .4rem; margin: 0 0 .9rem; accent-color: #6959e1; }
+.dashboard-progress { margin: 0 0 1rem; }
+.dashboard-project-list svg { flex-shrink: 0; color: #7160c4; }
+.dashboard-progress-summary { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .35rem .75rem; margin-bottom: .55rem; color: #59677e; font-size: .75rem; line-height: 1.6; }
+.dashboard-progress-summary > span:first-child { flex: 1; min-width: 10ch; }
+.dashboard-progress-value { flex-shrink: 0; color: #5142bd; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dark .dashboard-progress-summary { color: #b8c1d3; }
+.dark .dashboard-progress-value, .dark .dashboard-project-list svg { color: #c5b7ff; }
 .dashboard-caption { margin-top: .9rem; font-size: .8rem; }
 .dark .dashboard-task-list li + li { border-color: #424c64; }
 
@@ -562,10 +568,10 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .overview-completion h4, .overview-work h4 { display: flex; align-items: center; gap: .5rem; margin: 0; font-size: .9rem; font-weight: 700; }
 .overview-completion-value { margin: .85rem 0 .35rem; color: #5142bd; font-size: clamp(1.5rem, 2.5vw, 2rem); font-weight: 750; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
 .overview-no-progress { font-size: 1.15rem; letter-spacing: -.015em; }
-.overview-progress { appearance: none; display: block; width: 100%; height: .6rem; margin: .9rem 0 0; border: 0; border-radius: 999px; overflow: hidden; background: #e6e3f2; color: #6959e1; accent-color: #6959e1; }
-.overview-progress::-webkit-progress-bar { background: #e6e3f2; border-radius: 999px; }
-.overview-progress::-webkit-progress-value { background: linear-gradient(90deg, #6959e1, #9279e6); border-radius: 999px; }
-.overview-progress::-moz-progress-bar { background: linear-gradient(90deg, #6959e1, #9279e6); border-radius: 999px; }
+.completion-progress { appearance: none; display: block; width: 100%; height: .6rem; border: 0; border-radius: 999px; overflow: hidden; background: #e6e3f2; color: #6959e1; accent-color: #6959e1; }
+.completion-progress::-webkit-progress-bar { background: #e6e3f2; border-radius: 999px; }
+.completion-progress::-webkit-progress-value { background: linear-gradient(90deg, #6959e1, #8a6fdb); border-radius: 999px; }
+.completion-progress::-moz-progress-bar { background: linear-gradient(90deg, #6959e1, #8a6fdb); border-radius: 999px; }
 .overview-open-count { margin-left: auto; padding: .1rem .5rem; border-radius: 999px; background: #f0edff; color: #5546bf; font-size: .75rem; }
 .overview-task-list { margin: .9rem 0 .75rem; }
 .overview-task-list a { align-items: start; gap: .65rem; }
@@ -582,10 +588,10 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .dark .overview-completion-value { color: #c5b7ff; }
 .dark .overview-state-icon, .dark .overview-open-count { background: #302a58; color: #c5b7ff; }
 .dark .overview-task-list svg, .dark .overview-work h4 > svg { color: #c5b7ff; }
-.dark .overview-progress { background: #46445d; color: #b6a7ff; accent-color: #b6a7ff; }
-.dark .overview-progress::-webkit-progress-bar { background: #46445d; }
-.dark .overview-progress::-webkit-progress-value { background: linear-gradient(90deg, #9e8af7, #c5b7ff); }
-.dark .overview-progress::-moz-progress-bar { background: linear-gradient(90deg, #9e8af7, #c5b7ff); }
+.dark .completion-progress { background: #46445d; color: #b6a7ff; accent-color: #b6a7ff; }
+.dark .completion-progress::-webkit-progress-bar { background: #46445d; }
+.dark .completion-progress::-webkit-progress-value { background: linear-gradient(90deg, #9e8af7, #c5b7ff); }
+.dark .completion-progress::-moz-progress-bar { background: linear-gradient(90deg, #9e8af7, #c5b7ff); }
 @media (max-width: 900px) { .overview-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1100px) { .overview-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
@@ -598,3 +604,8 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .dashboard-view [aria-disabled="true"], .dashboard-state [aria-disabled="true"] { cursor: progress; opacity: .7; }
 
 .dark .dashboard-refresh-feedback { color: #b5bed0; }
+
+.overview-progress { margin: .9rem 0 0; }
+@media (forced-colors: active) {
+  .completion-progress { appearance: auto; }
+}

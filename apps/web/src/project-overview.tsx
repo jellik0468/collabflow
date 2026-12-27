@@ -1,3 +1,4 @@
+import { CompletionProgress } from "./completion-progress";
 import { useId } from "react";
 import { ArrowUpRight, CheckCheck, ListTodo, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -35,8 +36,8 @@ export function ProjectOverview({ tasks, assignees, archived, loading, stale, ta
         <h4>Completion</h4>
         <p className={`overview-completion-value${total ? "" : " overview-no-progress"}`}>{total ? `${percent}% complete` : "No tasks yet"}</p>
         <p className="overview-caption" id={completionId}>{total ? `${counts.DONE} of ${total} ${total === 1 ? "task" : "tasks"} completed` : "Progress will appear when the first task is added."}</p>
-        <progress className="overview-progress" value={counts.DONE} max={total || 1} aria-label="Project completion"
-          aria-valuetext={total ? `${percent}% complete` : "No tasks yet"} aria-describedby={completionId} />
+        <CompletionProgress className="overview-progress" completed={counts.DONE} total={total}
+          label="Project completion" describedBy={completionId} />
       </section>
       <section className="overview-work" aria-label="Task summary">
         {open ? <>
