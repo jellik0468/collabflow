@@ -609,3 +609,19 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 @media (forced-colors: active) {
   .completion-progress { appearance: auto; }
 }
+
+/* Keep status feedback beside the task, with a compact action column on desktop. */
+.task-list-view .board-card { display: block; }
+.board-card .task-status-saving, .board-card .task-status-error { flex-basis: 100%; min-width: 0; margin: .15rem 0; overflow-wrap: anywhere; font-size: .75rem; line-height: 1.6; }
+.board-card .task-status-saving { color: #59677e; }
+.board-card .task-status-error { padding: .55rem .65rem; }
+.board-card-status .project-secondary { justify-content: center; }
+.board-card-status [aria-disabled="true"] { cursor: progress; opacity: .7; }
+.board-card[data-status-pending="true"] { border-color: #8a79d9; }
+.dark .board-card .task-status-saving { color: #b8c1d3; }
+.dark .board-card[data-status-pending="true"] { border-color: #9e8af7; }
+@media (min-width: 1000px) {
+  .task-list-view .board-card[data-editable="true"] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(10rem, 12rem); align-items: start; column-gap: .75rem; }
+  .task-list-view .board-card-status { display: grid; gap: .45rem; margin: .9rem .9rem .9rem 0; padding: 0 0 0 .9rem; border-top: 0; border-left: 1px solid #ececf5; }
+  .dark .task-list-view .board-card-status { border-left-color: #30394b; }
+}

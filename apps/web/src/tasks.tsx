@@ -49,9 +49,10 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState("");
-  const [moveError, setMoveError] = useState("");
+  const [moveFailures, setMoveFailures] = useState<Record<string, { status: TaskStatus; message: string }>>({});
   const pendingMoves = useRef(new Set<string>());
   const [moving, setMoving] = useState<ReadonlySet<string>>(new Set());
+  const moveFocus = useRef(new Map<string, { control: HTMLElement; failed: boolean }>());
   const [dragging, setDragging] = useState<string | null>(null);
   const draggingTask = useRef<string | null>(null);
   const [dropLane, setDropLane] = useState<TaskStatus | null>(null);
@@ -73,6 +74,16 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [endpoint, attempt]);
+
+  useEffect(() => {
+    for (const [id, outcome] of moveFocus.current) {
+      if (moving.has(id) || pendingMoves.current.has(id)) continue;
+      moveFocus.current.delete(id);
+      if (document.activeElement === document.body || document.activeElement === outcome.control) {
+        focusFeedback(document.getElementById(outcome.failed ? `task-move-error-${id}` : `task-status-${id}`));
+      }
+    }
+  }, [moving, moveFailures, data]);
 
   function taskParams(id?: string, newTask = false) {
     const next = new URLSearchParams(params);
@@ -113,20 +124,49 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
     if (window.location.href === taskUrl) close();
   }
 
-  async function moveTask(id: string, status: TaskStatus, control?: HTMLSelectElement) {
+  function clearMoveFailure(id: string) {
+    setMoveFailures(previous => {
+      const next = { ...previous };
+      delete next[id];
+      return next;
+    });
+  }
+
+  function queueMoveFocus(id: string, control: HTMLElement, failed: boolean) {
+    moveFocus.current.set(id, { control, failed });
+  }
+
+  async function moveTask(id: string, status: TaskStatus, control?: HTMLElement) {
     const current = tasks.find(task => task.id === id);
-    if (!current || current.status === status || archived || pendingMoves.current.has(id)) return;
-    pendingMoves.current.add(id);
+    if (!current || archived || pendingMoves.current.has(id)) return;
     const restoreFocus = control && document.activeElement === control;
+    // A live refresh may already have confirmed a write whose response was lost.
+    if (current.status === status) {
+      if (moveFailures[id]) {
+        clearMoveFailure(id);
+        setNotice(`${current.title} is already ${statuses[status]}.`);
+        if (restoreFocus) queueMoveFocus(id, control, false);
+      }
+      return;
+    }
+    pendingMoves.current.add(id);
     setMoving(previous => new Set(previous).add(id));
     setNotice("");
-    setMoveError("");
+    let failed = false;
     try {
       const { task } = await request<{ task: Task }>(`${endpoint}/${id}/status`, undefined, "PATCH", { status });
-      setData(previous => previous && ({ ...previous, tasks: previous.tasks.map(item => item.id === id ? { ...item, status: task.status, version: task.version } : item) }));
-      setNotice(`${task.title} moved to ${statuses[task.status]}.`);
+      setData(previous => previous && ({
+        ...previous,
+        tasks: previous.tasks.map(item => item.id === id && item.version <= task.version
+          ? { ...item, status: task.status, version: task.version } : item),
+      }));
+      clearMoveFailure(id);
+      setNotice(`${task.title}: status change saved.`);
     } catch (error) {
-      setMoveError(error instanceof Error ? error.message : "Could not move task. Try again.");
+      failed = true;
+      setMoveFailures(previous => ({ ...previous, [id]: {
+        status, message: error instanceof Error ? error.message : "Check your connection and try again.",
+      } }));
     } finally {
       pendingMoves.current.delete(id);
       setMoving(previous => {
@@ -134,9 +174,7 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
         next.delete(id);
         return next;
       });
-      if (restoreFocus) requestAnimationFrame(() => {
-        if (document.activeElement === document.body) document.getElementById(`task-status-${id}`)?.focus();
-      });
+      if (restoreFocus) queueMoveFocus(id, control, failed);
     }
   }
 
@@ -154,7 +192,13 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
   }
 
   function taskCard(task: Task, draggable: boolean) {
-    return <li key={task.id} className="board-card" data-dragging={dragging === task.id}>
+    const failure = moveFailures[task.id];
+    const pending = moving.has(task.id);
+    const errorId = `task-move-error-${task.id}`;
+    const pendingId = `task-move-pending-${task.id}`;
+    const description = [failure ? errorId : "", pending ? pendingId : ""].filter(Boolean).join(" ") || undefined;
+    return <li key={task.id} className="board-card" data-dragging={dragging === task.id}
+      data-editable={!archived} data-status-pending={pending}>
       <Link to={`?${taskParams(task.id)}`} draggable={draggable && !archived && !moving.has(task.id)}
         onDragStart={event => {
           event.dataTransfer.effectAllowed = "move";
@@ -173,12 +217,24 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
           <time dateTime={task.dueDate.slice(0, 10)}>Due {formatDueDate(task.dueDate)}</time>
         </span>}
       </Link>
-      {!archived && <label className="board-card-status">Status
-        <select id={`task-status-${task.id}`} aria-label={`Status for ${task.title}`} value={task.status} disabled={moving.has(task.id)}
+      {!archived && <div className="board-card-status">
+        <label htmlFor={`task-status-${task.id}`}>Status</label>
+        <select id={`task-status-${task.id}`} aria-label={`Status for ${task.title}`} aria-describedby={description}
+          value={task.status} disabled={pending}
           onChange={event => void moveTask(task.id, event.target.value as TaskStatus, event.currentTarget)}>
           {lanes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
-      </label>}
+        {pending && <p id={pendingId} className="task-status-saving" role="status">Saving status…</p>}
+        {failure && <>
+          <p id={errorId} className="task-status-error" role="alert" tabIndex={-1}>
+            Could not change status to {statuses[failure.status]}. {failure.message}
+          </p>
+          <button type="button" className="project-secondary" aria-disabled={pending} aria-describedby={errorId}
+            onClick={event => void moveTask(task.id, failure.status, event.currentTarget)}>
+            <RefreshCw size={14} aria-hidden="true" />{pending ? "Saving…" : "Try again"}
+          </button>
+        </>}
+      </div>}
     </li>;
   }
 
@@ -194,7 +250,6 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
     <TaskRefreshFeedback failed={failed} loading={loading} onRefresh={refresh} />
     <p className="sync-status" role="status">{connected ? "Live updates connected" : "Live updates disconnected. Reconnecting…"}</p>
     {notice && <p role="status">{notice}</p>}
-    {moveError && <p role="alert">{moveError}</p>}
     {!tasks.length && view !== "overview" && <p>No tasks in this project yet.</p>}
     {view === "overview" ? <ProjectOverview tasks={tasks} assignees={assignees} archived={archived} loading={loading} stale={failed}
       taskHref={id => `?${taskParams(id)}`} onCreate={() => setParams(taskParams(undefined, true))} onViewTasks={() => changeView("list")} /> : listView ? <ul className="task-list task-list-view board-card-list">{tasks.map(task => taskCard(task, false))}</ul>
