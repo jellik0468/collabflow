@@ -625,3 +625,17 @@ button:disabled { cursor: not-allowed; opacity: .6; }
   .task-list-view .board-card-status { display: grid; gap: .45rem; margin: .9rem .9rem .9rem 0; padding: 0 0 0 .9rem; border-top: 0; border-left: 1px solid #ececf5; }
   .dark .task-list-view .board-card-status { border-left-color: #30394b; }
 }
+
+.task-edit-update { min-width: 0; margin: 0 0 1rem; padding: .85rem 1rem; border: 1px solid #d9d2f1; border-radius: .75rem; background: #f8f6ff; color: #443a6a; overflow-wrap: anywhere; animation: content-enter var(--motion-enter) var(--motion-ease); }
+.task-edit-update > p { margin: 0; font-size: .8125rem; line-height: 1.6; }
+.task-edit-update summary { padding: .55rem 0; cursor: pointer; color: #5142bd; font-size: .8125rem; font-weight: 650; line-height: 1.5; }
+.task-edit-update summary:hover { text-decoration: underline; }
+.task-edit-latest { min-width: 0; margin: .35rem 0 .75rem; padding-top: .75rem; border-top: 1px solid #d9d2f1; }
+.task-edit-latest > strong { display: block; line-height: 1.6; }
+.task-edit-latest .project-description { margin: .65rem 0; font-size: .8125rem; line-height: 1.7; }
+.task-edit-latest .task-metadata { font-size: .8125rem; line-height: 1.6; }
+.task-edit-latest .task-metadata dt, .task-edit-update .task-edit-help { color: #59677e; }
+.dark .task-edit-update { background: #27243e; border-color: #48445f; color: #e5defa; }
+.dark .task-edit-update summary { color: #c5b7ff; }
+.dark .task-edit-latest { border-color: #48445f; }
+.dark .task-edit-latest .task-metadata dt, .dark .task-edit-update .task-edit-help { color: #b8c1d3; }
