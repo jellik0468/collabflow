@@ -109,10 +109,17 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
 
   async function save(fields: TaskFields) {
     const { task } = await request<{ task: Task }>(active ? `${endpoint}/${active.id}` : endpoint,
-      undefined, active ? "PATCH" : "POST", fields);
-    setData(current => current && ({ ...current, tasks: active
-      ? current.tasks.map(item => item.id === task.id ? task : item)
-      : [...current.tasks, task] }));
+      undefined, active ? "PATCH" : "POST", fields).catch(error => {
+        if (error instanceof TaskRequestError && error.status === 409) refresh();
+        throw error;
+      });
+    setData(current => {
+      if (!current) return current;
+      const exists = current.tasks.some(item => item.id === task.id);
+      return { ...current, tasks: exists
+        ? current.tasks.map(item => item.id === task.id && item.version <= task.version ? task : item)
+        : active ? current.tasks : [...current.tasks, task] };
+    });
     setNotice(active ? "Task updated." : "Task created.");
     return task.id;
   }
@@ -338,7 +345,7 @@ function TaskDetails({ task, assignees, assignee, archived, canDelete, onSave, o
   onSave: (fields: TaskFields) => Promise<void>; onDelete: (id: string) => Promise<void>;
 }) {
   const [editing, setEditing] = useState(!task);
-  const [editingVersion, setEditingVersion] = useState(task?.version);
+  const [editSnapshot, setEditSnapshot] = useState(task);
   const [confirming, setConfirming] = useState(false);
   const deleteTrigger = useFormReturnFocus(confirming);
   const [pending, setPending] = useState(false);
@@ -379,7 +386,7 @@ function TaskDetails({ task, assignees, assignee, archived, canDelete, onSave, o
     setError("");
     try {
       await onSave({
-        title, description: String(data.get("description")), expectedVersion: editingVersion,
+        title, description: String(data.get("description")), expectedVersion: editSnapshot?.version,
         status: data.get("status") as TaskFields["status"], priority: data.get("priority") as TaskFields["priority"],
         assigneeId: String(data.get("assigneeId")) || null, dueDate: String(data.get("dueDate")) || null,
       });
@@ -391,22 +398,24 @@ function TaskDetails({ task, assignees, assignee, archived, canDelete, onSave, o
 
   return <>
     {error && <p ref={errorSummary} id={errorId} tabIndex={-1} className="task-message" role="alert">{error}</p>}
+    {editing && !pending && task && editSnapshot && task.version > editSnapshot.version &&
+      <TaskLatestReview task={task} assignee={assignee} />}
     {editing ? <form ref={taskForm} className="project-form task-form" onSubmit={save} aria-busy={pending} aria-describedby={error ? errorId : undefined}>
-      <label>Task title<input ref={titleInput} name="title" required maxLength={120} defaultValue={task?.title} disabled={pending}
+      <label>Task title<input ref={titleInput} name="title" required maxLength={120} defaultValue={editSnapshot?.title} disabled={pending}
         aria-invalid={titleInvalid || undefined} aria-describedby={titleInvalid ? errorId : undefined}
         onChange={() => { if (titleInvalid) { setTitleInvalid(false); setError(""); } }} /></label>
-      <label>Description<textarea name="description" rows={4} maxLength={2000} defaultValue={task?.description} disabled={pending} /></label>
-      <label>Status<select name="status" defaultValue={task?.status ?? "TODO"} disabled={pending}>
+      <label>Description<textarea name="description" rows={4} maxLength={2000} defaultValue={editSnapshot?.description} disabled={pending} /></label>
+      <label>Status<select name="status" defaultValue={editSnapshot?.status ?? "TODO"} disabled={pending}>
         {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
-      <label>Priority<select name="priority" defaultValue={task?.priority ?? "MEDIUM"} disabled={pending}>
+      <label>Priority<select name="priority" defaultValue={editSnapshot?.priority ?? "MEDIUM"} disabled={pending}>
         {Object.entries(priorities).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
-      <label>Assignee<select name="assigneeId" defaultValue={assignees.some(item => item.id === task?.assigneeId) ? task?.assigneeId ?? "" : ""} disabled={pending}>
+      <label>Assignee<select name="assigneeId" defaultValue={assignees.some(item => item.id === editSnapshot?.assigneeId) ? editSnapshot?.assigneeId ?? "" : ""} disabled={pending}>
         <option value="">Unassigned</option>
         {assignees.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
-      <label>Due date<input name="dueDate" type="date" min="0001-01-01" max="9999-12-31" defaultValue={task?.dueDate?.slice(0, 10)} disabled={pending} /></label>
+      <label>Due date<input name="dueDate" type="date" min="0001-01-01" max="9999-12-31" defaultValue={editSnapshot?.dueDate?.slice(0, 10)} disabled={pending} /></label>
       <div className="project-actions">
         <button className="primary-button" aria-disabled={pending}>{pending ? "Saving…" : task ? "Save task" : "Create task"}</button>
         {task && <button type="button" className="project-secondary" disabled={pending} onClick={() => { setEditing(false); setError(""); }}>Cancel</button>}
@@ -414,16 +423,36 @@ function TaskDetails({ task, assignees, assignee, archived, canDelete, onSave, o
     </form> : task && <>
       {saved && <p ref={savedMessage} tabIndex={-1} className="form-success" role="status">Task saved.</p>}
       {task.description && <p className="project-description">{task.description}</p>}
-      <dl className="task-metadata">
-        <dt>Status</dt><dd>{statuses[task.status]}</dd>
-        <dt>Priority</dt><dd>{priorities[task.priority]}</dd>
-        <dt>Assignee</dt><dd>{assignee}</dd>
-        <dt>Due date</dt><dd>{task.dueDate ? <time dateTime={task.dueDate.slice(0, 10)}>{formatDueDate(task.dueDate)}</time> : "No due date"}</dd>
-      </dl>
+      <TaskMetadata task={task} assignee={assignee} />
       {!archived && (confirming ? <ActionConfirmation title="Delete this task?" description="This permanently removes the task and its comments. This action cannot be undone." confirmLabel="Confirm delete" pendingLabel="Deleting…" failureMessage="Could not delete the task." onConfirm={() => onDelete(task.id)} onCancel={() => setConfirming(false)} /> : <div className="project-actions">
-        <button ref={editButton} className="primary-button" onClick={() => { setSaved(false); setError(""); setTitleInvalid(false); setEditingVersion(task.version); setEditing(true); }}>Edit task</button>
+        <button ref={editButton} className="primary-button" onClick={() => { setSaved(false); setError(""); setTitleInvalid(false); setEditSnapshot(task); setEditing(true); }}>Edit task</button>
         {canDelete && <button ref={deleteTrigger} className="project-secondary" onClick={() => { setError(""); setSaved(false); setConfirming(true); }}>Delete task</button>}
       </div>)}
     </>}
   </>;
+}
+
+
+function TaskMetadata({ task, assignee }: { task: Task; assignee: string }) {
+  return <dl className="task-metadata">
+    <dt>Status</dt><dd>{statuses[task.status]}</dd>
+    <dt>Priority</dt><dd>{priorities[task.priority]}</dd>
+    <dt>Assignee</dt><dd>{assignee}</dd>
+    <dt>Due date</dt><dd>{task.dueDate ? <time dateTime={task.dueDate.slice(0, 10)}>{formatDueDate(task.dueDate)}</time> : "No due date"}</dd>
+  </dl>;
+}
+
+function TaskLatestReview({ task, assignee }: { task: Task; assignee: string }) {
+  return <section className="task-edit-update" aria-label="Task updated during editing">
+    <p role="status">This task has a newer saved version. Your draft is unchanged.</p>
+    <details>
+      <summary>Review latest saved version</summary>
+      <div className="task-edit-latest">
+        <strong>{task.title}</strong>
+        <p className="project-description">{task.description || "No description"}</p>
+        <TaskMetadata task={task} assignee={assignee} />
+      </div>
+    </details>
+    <p className="task-edit-help">To use the latest version, cancel editing and open Edit task again.</p>
+  </section>;
 }
