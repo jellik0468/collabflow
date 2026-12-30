@@ -19,6 +19,7 @@ model User {
   assignedTasks Task[]
   comments Comment[]
   notifications Notification[]
+  taskCreations TaskCreation[]
 }
 
 model Session {
@@ -71,6 +72,7 @@ model Project {
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   tasks       Task[]
+  taskCreations TaskCreation[]
 
   @@index([workspaceId, archivedAt])
 }
@@ -104,6 +106,7 @@ model Task {
 
   comments Comment[]
   notifications Notification[]
+  creationReceipt TaskCreation?
 
   @@index([projectId, createdAt])
   @@index([assigneeId])
@@ -155,4 +158,20 @@ model Notification {
 
   @@unique([userId, invitationId])
   @@index([userId, createdAt, id])
+}
+
+model TaskCreation {
+  id        String   @id @default(uuid())
+  userId    String
+  projectId String
+  key       String   @db.VarChar(36)
+  fingerprint String @db.VarChar(64)
+  taskId    String?  @unique
+  createdAt DateTime @default(now())
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task      Task?   @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, projectId, key])
+  @@index([projectId])
 }

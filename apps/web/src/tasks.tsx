@@ -23,17 +23,17 @@ type Person = { id: string; name: string };
 type TaskData = { tasks: Task[]; assignees: Person[] };
 
 class TaskRequestError extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
+  constructor(message: string, readonly status: number, readonly savedTaskId?: string) { super(message); }
 }
 
-async function request<T>(url: string, signal?: AbortSignal, method = "GET", body?: object): Promise<T> {
+async function request<T>(url: string, signal?: AbortSignal, method = "GET", body?: object, headers?: Record<string, string>): Promise<T> {
   const response = await apiFetch(url, {
     cache: "no-store", signal, method,
-    ...(body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+    ...(body && { headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) }),
   });
   if (response.status === 204) return undefined as T;
   const data = await response.json().catch(() => null);
-  if (!response.ok || !data) throw new TaskRequestError(data?.error ?? "Could not load or save tasks. Try again.", response.status);
+  if (!response.ok || !data) throw new TaskRequestError(data?.error ?? "Could not load or save tasks. Try again.", response.status, typeof data?.savedTaskId === "string" ? data.savedTaskId : undefined);
   return data;
 }
 
@@ -107,9 +107,9 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
   const active = tasks.find(task => task.id === selected);
   const person = (task: Task) => assignees.find(item => item.id === task.assigneeId)?.name ?? "Unassigned";
 
-  async function save(fields: TaskFields) {
+  async function save(fields: TaskFields, creationKey?: string, signal?: AbortSignal) {
     const { task } = await request<{ task: Task }>(active ? `${endpoint}/${active.id}` : endpoint,
-      undefined, active ? "PATCH" : "POST", fields).catch(error => {
+      signal, active ? "PATCH" : "POST", fields, !active && creationKey ? { "Idempotency-Key": creationKey } : undefined).catch(error => {
         if (error instanceof TaskRequestError && error.status === 409) refresh();
         throw error;
       });
@@ -293,9 +293,9 @@ export function ProjectTasks({ workspaceId, projectId, archived, canDelete }: {
       <TaskRefreshFeedback failed={failed} loading={loading} onRefresh={refresh} />
       {active || creating
         ? <TaskDetails task={active} assignees={assignees} assignee={active ? person(active) : ""} archived={archived}
-            canDelete={canDelete} onSave={async fields => {
+            canDelete={canDelete} onOpenSavedTask={id => setParams(taskParams(id), { replace: true })} onSave={async (fields, creationKey, signal) => {
               const taskUrl = window.location.href;
-              const id = await save(fields);
+              const id = await save(fields, creationKey, signal);
               if (creating && window.location.href === taskUrl) setParams(taskParams(id), { replace: true });
             }} onDelete={remove} />
         : <p>This task could not be found in the project.</p>}
@@ -340,9 +340,10 @@ function TaskPanel({ title, onClose, children, fallbackFocusRef }: {
 }
 
 
-function TaskDetails({ task, assignees, assignee, archived, canDelete, onSave, onDelete }: {
+function TaskDetails({ task, assignees, assignee, archived, canDelete, onSave, onDelete, onOpenSavedTask }: {
   task?: Task; assignees: Person[]; assignee: string; archived: boolean; canDelete: boolean;
-  onSave: (fields: TaskFields) => Promise<void>; onDelete: (id: string) => Promise<void>;
+  onSave: (fields: TaskFields, creationKey?: string, signal?: AbortSignal) => Promise<void>; onDelete: (id: string) => Promise<void>;
+  onOpenSavedTask: (id: string) => void;
 }) {
   const [editing, setEditing] = useState(!task);
   const [editSnapshot, setEditSnapshot] = useState(task);
@@ -351,6 +352,11 @@ function TaskDetails({ task, assignees, assignee, archived, canDelete, onSave, o
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [creationUncertain, setCreationUncertain] = useState(false);
+  const [savedCreationId, setSavedCreationId] = useState<string>();
+  const creationKey = useRef<string>();
+  const saveRequest = useRef<AbortController>();
+  useEffect(() => () => saveRequest.current?.abort(), []);
   const [titleInvalid, setTitleInvalid] = useState(false);
   const taskForm = useRef<HTMLFormElement>(null);
   const titleInput = useRef<HTMLInputElement>(null);
@@ -376,7 +382,7 @@ function TaskDetails({ task, assignees, assignee, archived, canDelete, onSave, o
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || saving.current) return;
+    if (pending || saving.current || savedCreationId) return;
     const data = new FormData(event.currentTarget);
     const title = String(data.get("title")).trim();
     if (!title) { setTitleInvalid(true); setError("Enter a task title."); return; }
@@ -385,19 +391,36 @@ function TaskDetails({ task, assignees, assignee, archived, canDelete, onSave, o
     setPending(true);
     setError("");
     try {
+      if (!task) creationKey.current ??= crypto.randomUUID();
+      saveRequest.current ??= new AbortController();
       await onSave({
         title, description: String(data.get("description")), expectedVersion: editSnapshot?.version,
         status: data.get("status") as TaskFields["status"], priority: data.get("priority") as TaskFields["priority"],
         assigneeId: String(data.get("assigneeId")) || null, dueDate: String(data.get("dueDate")) || null,
-      });
+      }, task ? undefined : creationKey.current, saveRequest.current.signal);
       setEditing(false);
       setSaved(true);
-    } catch (error) { setError(error instanceof Error ? error.message : "Could not save the task."); }
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not save the task.");
+      if (!task) {
+        setCreationUncertain(!(error instanceof TaskRequestError) || error.status >= 500);
+        setSavedCreationId(error instanceof TaskRequestError ? error.savedTaskId : undefined);
+      }
+    }
     finally { saving.current = false; setPending(false); }
   }
 
   return <>
     {error && <p ref={errorSummary} id={errorId} tabIndex={-1} className="task-message" role="alert">{error}</p>}
+    {!task && !pending && (creationUncertain || savedCreationId) && <section className="task-edit-update task-create-recovery" aria-label="Task creation recovery">
+      <p role="status">{savedCreationId
+        ? "Your revised draft is kept here. Open the saved task to review the confirmed result."
+        : "Your draft is kept. Retry to confirm the same task."}</p>
+      {savedCreationId && <>
+        <button type="button" className="project-secondary" onClick={() => onOpenSavedTask(savedCreationId)}>Open saved task</button>
+        <p className="task-edit-help">To create a separate task, close this panel and start a new task.</p>
+      </>}
+    </section>}
     {editing && !pending && task && editSnapshot && task.version > editSnapshot.version &&
       <TaskLatestReview task={task} assignee={assignee} />}
     {editing ? <form ref={taskForm} className="project-form task-form" onSubmit={save} aria-busy={pending} aria-describedby={error ? errorId : undefined}>
@@ -417,7 +440,7 @@ function TaskDetails({ task, assignees, assignee, archived, canDelete, onSave, o
       </select></label>
       <label>Due date<input name="dueDate" type="date" min="0001-01-01" max="9999-12-31" defaultValue={editSnapshot?.dueDate?.slice(0, 10)} disabled={pending} /></label>
       <div className="project-actions">
-        <button className="primary-button" aria-disabled={pending}>{pending ? "Saving…" : task ? "Save task" : "Create task"}</button>
+        {!savedCreationId && <button className="primary-button" aria-disabled={pending}>{pending ? "Saving…" : task ? "Save task" : creationUncertain ? "Retry creation" : "Create task"}</button>}
         {task && <button type="button" className="project-secondary" disabled={pending} onClick={() => { setEditing(false); setError(""); }}>Cancel</button>}
       </div>
     </form> : task && <>

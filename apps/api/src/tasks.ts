@@ -1,5 +1,5 @@
 import { publishProjectChange } from "./realtime.js";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Prisma, TaskPriority, TaskStatus } from "@prisma/client";
 import { Router, type ErrorRequestHandler, type RequestHandler } from "express";
 import { z } from "zod";
@@ -27,6 +27,55 @@ function projectAccess(params: Record<string, string>, userId: string, assigneeI
   const memberships = [{ members: { some: { userId } } }];
   if (assigneeId) memberships.push({ members: { some: { userId: assigneeId } } });
   return { id: params.projectId, workspaceId: params.workspaceId, workspace: { AND: memberships } };
+}
+
+class TaskCreationConflict extends Error {
+  constructor(readonly savedTaskId?: string) {
+    super(savedTaskId
+      ? "This task was already created with different details. Your revised draft has not been saved."
+      : "This task was already created and later removed. Close this panel and start a new task to create it again.");
+  }
+}
+
+type CreationPayload = Omit<z.infer<typeof details>, "expectedVersion">;
+
+async function createTask(params: Record<string, string>, userId: string, payload: CreationPayload, key?: string) {
+  const insert = async (client: Prisma.TransactionClient) => {
+    const id = randomUUID();
+    const { assigneeId, dueDate, ...fields } = payload;
+    const { tasks } = await client.project.update({
+      where: { ...projectAccess(params, userId, assigneeId), id: params.projectId, archivedAt: null },
+      data: { tasks: { create: {
+        ...fields, id, assigneeId, dueDate: dueDate ? new Date(dueDate) : null,
+        ...(assigneeId && { notifications: { create: { userId: assigneeId, kind: "TASK_ASSIGNED" } } }),
+      } } },
+      select: { tasks: { where: { id }, select: selection } },
+    });
+    return tasks[0];
+  };
+  if (!key) return { task: await insert(prisma), replayed: false };
+  const fingerprint = createHash("sha256").update(JSON.stringify([
+    payload.title, payload.description, payload.status, payload.priority, payload.dueDate, payload.assigneeId,
+  ])).digest("hex");
+  return prisma.$transaction(async tx => {
+    // Serialize creation attempts in this project before checking or writing their receipts.
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM "Project" WHERE id = ${params.projectId} FOR UPDATE`);
+    await tx.project.findFirstOrThrow({
+      where: { ...projectAccess(params, userId), archivedAt: null }, select: { id: true },
+    });
+    const previous = await tx.taskCreation.findUnique({
+      where: { userId_projectId_key: { userId, projectId: params.projectId, key } },
+      include: { task: { select: selection } },
+    });
+    if (previous) {
+      if (!previous.task) throw new TaskCreationConflict();
+      if (previous.fingerprint !== fingerprint) throw new TaskCreationConflict(previous.task.id);
+      return { task: previous.task, replayed: true };
+    }
+    const task = await insert(tx);
+    await tx.taskCreation.create({ data: { userId, projectId: params.projectId, key, fingerprint, taskId: task.id } });
+    return { task, replayed: false };
+  });
 }
 
 taskRouter.use(protectJsonWrites, requireUser);
@@ -61,18 +110,19 @@ function saveTask(creating: boolean): RequestHandler {
       res.status(400).json({ error: "Enter a valid title, description, status, priority, assignee and due date." });
       return;
     }
+    let creationKey: string | undefined;
+    if (creating && req.get("Idempotency-Key") !== undefined) {
+      const key = z.string().uuid().safeParse(req.get("Idempotency-Key"));
+      if (!key.success) { res.status(400).json({ error: "Use a valid task creation key." }); return; }
+      creationKey = key.data.toLowerCase();
+    }
     const { dueDate, assigneeId, expectedVersion, ...fields } = parsed.data;
     const data = { ...fields, assigneeId, dueDate: dueDate ? new Date(dueDate) : null };
     const project = { ...projectAccess(req.params, res.locals.user.id, assigneeId), archivedAt: null };
     try {
       if (creating) {
-        const id = randomUUID();
-        const { tasks } = await prisma.project.update({
-          where: { ...project, id: req.params.projectId },
-          data: { tasks: { create: { ...data, id, ...(assigneeId && { notifications: { create: { userId: assigneeId, kind: "TASK_ASSIGNED" } } }) } } },
-          select: { tasks: { where: { id }, select: selection } },
-        });
-        res.status(201).json({ task: tasks[0] });
+        const result = await createTask(req.params, res.locals.user.id, { ...fields, dueDate, assigneeId }, creationKey);
+        res.status(result.replayed ? 200 : 201).json({ task: result.task });
         return;
       }
       const task = await prisma.$transaction(async tx => {
@@ -135,6 +185,10 @@ taskRouter.delete<{ workspaceId: string; projectId: string; taskId: string }>("/
 });
 
 const taskNotFound: ErrorRequestHandler = (error, _req, res, next) => {
+  if (error instanceof TaskCreationConflict) {
+    res.status(error.savedTaskId ? 409 : 410).json({ error: error.message, ...(error.savedTaskId && { savedTaskId: error.savedTaskId }) });
+    return;
+  }
   if (error instanceof TaskConflict) {
     res.status(409).json({ error: conflictMessage });
     return;
