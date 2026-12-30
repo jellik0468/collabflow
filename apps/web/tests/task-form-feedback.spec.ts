@@ -55,7 +55,7 @@ test("failed task creation retains drafts, focuses feedback and blocks duplicate
   await page.screenshot({ path: test.info().outputPath("task-save-error.png") });
   await page.keyboard.press("Tab");
   await expect(title).toBeFocused();
-  await panel.getByRole("button", { name: "Create task", exact: true }).click();
+  await panel.getByRole("button", { name: "Retry creation", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Retained creation draft", exact: true })).toBeVisible();
   expect(writes).toBe(2);
   await page.reload();
