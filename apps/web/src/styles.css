@@ -641,3 +641,9 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .dark .task-edit-latest .task-metadata dt, .dark .task-edit-update .task-edit-help { color: #b8c1d3; }
 
 .task-create-recovery > button { margin: .65rem 0; }
+
+.project-form-field { min-width: 0; display: grid; gap: .3rem; }
+.project-field-hint, .project-form-status { margin: 0; color: #5f6879; font-size: .8rem; line-height: 1.5; overflow-wrap: anywhere; }
+.project-field-hint { text-align: right; font-variant-numeric: tabular-nums; }
+.dark .project-field-hint, .dark .project-form-status { color: #b8c1d1; }
+.project-form input, .project-form textarea { font-weight: 400; line-height: 1.5; }

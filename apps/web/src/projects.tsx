@@ -3,7 +3,7 @@ import { ActionConfirmation } from "./action-confirmation";
 import { useFormFeedback, useFormReturnFocus } from "./use-form-feedback";
 import { useProjectSync } from "./use-project-sync";
 import { ProjectTasks } from "./tasks";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Archive, FolderKanban, Plus, RefreshCw } from "lucide-react";
 import { Link, matchPath, useLocation, useNavigate } from "react-router-dom";
 
@@ -49,12 +49,14 @@ export function WorkspaceProjects({ workspace }: { workspace: Workspace }) {
     return () => controller.abort();
   }, [attempt, workspace.id]);
 
-  async function save(name: string, description: string, id?: string) {
+  async function save(name: string, description: string, id?: string, signal?: AbortSignal) {
     const { project } = await projectRequest<{ project: Project }>(workspace.id, id ? `/${id}` : "", {
       method: id ? "PATCH" : "POST",
+      signal,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, description }),
     });
+    signal?.throwIfAborted();
     setProjects(current => id ? (current ?? []).map(item => item.id === id ? project : item) : [project, ...(current ?? [])]);
     setMessage(id ? "Project updated." : "Project created.");
     if (!id) navigate(`${basePath}/${project.id}`);
@@ -98,7 +100,8 @@ export function WorkspaceProjects({ workspace }: { workspace: Workspace }) {
   </>;
 }
 
-type SaveProject = (name: string, description: string, id?: string) => Promise<void>;
+type SaveProject = (name: string, description: string, id?: string, signal?: AbortSignal) => Promise<void>;
+type SubmitProject = (name: string, description: string, signal: AbortSignal) => Promise<void>;
 
 function ProjectCollection({ title, basePath, active, archived, canManage, onSave }: {
   title: string; basePath: string; active: Project[]; archived: Project[]; canManage: boolean; onSave: SaveProject;
@@ -110,8 +113,8 @@ function ProjectCollection({ title, basePath, active, archived, canManage, onSav
       <h1>{title}</h1>
       {canManage && !creating && <button ref={createTrigger} className="primary-button" onClick={() => setCreating(true)}><Plus size={16} /> New project</button>}
     </div>
-    {creating && <ProjectForm onCancel={() => setCreating(false)} onSave={async (name, description) => {
-      await onSave(name, description);
+    {creating && <ProjectForm onCancel={() => setCreating(false)} onSave={async (name, description, signal) => {
+      await onSave(name, description, undefined, signal);
       setCreating(false);
     }} />}
     {active.length > 0
@@ -148,8 +151,8 @@ function ProjectDetails({ project, workspaceId, basePath, canManage, onSave, onA
     </div>
     {project.archivedAt && <p>Archived project</p>}
     {project.description && <p className="project-description">{project.description}</p>}
-    {mode === "edit" && <ProjectForm project={project} onCancel={() => setMode(null)} onSave={async (name, description) => {
-      await onSave(name, description, project.id);
+    {mode === "edit" && <ProjectForm project={project} onCancel={() => setMode(null)} onSave={async (name, description, signal) => {
+      await onSave(name, description, project.id, signal);
       setMode(null);
     }} />}
     {mode === "archive" && <ActionConfirmation title="Confirm project archive" description="This project will move to the archived list. Its tasks and comments will remain available to read, but further changes will be disabled." confirmLabel="Confirm archive" pendingLabel="Archiving…" failureMessage="Could not archive the project." onConfirm={() => onArchive(project)} onCancel={() => setMode(null)} />}
@@ -158,9 +161,16 @@ function ProjectDetails({ project, workspaceId, basePath, canManage, onSave, onA
   </>;
 }
 
-function ProjectForm({ project, onSave, onCancel }: { project?: Project; onSave: SaveProject; onCancel: () => void }) {
+function ProjectForm({ project, onSave, onCancel }: { project?: Project; onSave: SubmitProject; onCancel: () => void }) {
   const feedback = useFormFeedback();
   const { pending, error, invalid, errorId } = feedback;
+  const fieldId = useId();
+  const nameHint = `${fieldId}-name-hint`;
+  const descriptionHint = `${fieldId}-description-hint`;
+  const [nameValue, setNameValue] = useState(project?.name ?? "");
+  const [descriptionValue, setDescriptionValue] = useState(project?.description ?? "");
+  const saveRequest = useRef<AbortController>();
+  useEffect(() => () => saveRequest.current?.abort(), []);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
@@ -168,15 +178,24 @@ function ProjectForm({ project, onSave, onCancel }: { project?: Project; onSave:
     const name = String(data.get("name")).trim();
     if (!name) { feedback.fail("Enter a project name.", true); return; }
     if (!feedback.begin()) return;
-    try { await onSave(name, String(data.get("description"))); }
-    catch (error) { feedback.fail(error instanceof Error ? error.message : "Could not save the project."); }
-    finally { feedback.finish(); }
+    const controller = new AbortController();
+    saveRequest.current = controller;
+    try { await onSave(name, String(data.get("description")), controller.signal); }
+    catch (error) { if (!controller.signal.aborted) feedback.fail(error instanceof Error ? error.message : "Could not save the project."); }
+    finally { if (!controller.signal.aborted) feedback.finish(); }
   }
 
   return <form ref={feedback.form} className="project-form" onSubmit={submit} aria-busy={pending} aria-describedby={error ? errorId : undefined}>
     {error && <p ref={feedback.feedback} id={errorId} className="save-form-error" role="alert" tabIndex={-1}>{error}</p>}
-    <label>Project name<input ref={feedback.name} name="name" defaultValue={project?.name} required maxLength={100} disabled={pending} aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined} onChange={feedback.clearError} /></label>
-    <label>Description <small>(optional)</small><textarea name="description" defaultValue={project?.description} maxLength={1000} rows={4} disabled={pending} /></label>
+    {pending && <p className="project-form-status" role="status">Saving this project. Leaving this form does not undo a save.</p>}
+    <div className="project-form-field">
+      <label>Project name<input ref={feedback.name} name="name" value={nameValue} required maxLength={100} disabled={pending} aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : nameHint} onChange={event => { setNameValue(event.target.value); feedback.clearError(); }} /></label>
+      <p id={nameHint} className="project-field-hint">{nameValue.length} / 100 characters</p>
+    </div>
+    <div className="project-form-field">
+      <label><span>Description <small>(optional)</small></span><textarea name="description" value={descriptionValue} maxLength={1000} rows={4} disabled={pending} aria-describedby={descriptionHint} onChange={event => setDescriptionValue(event.target.value)} /></label>
+      <p id={descriptionHint} className="project-field-hint">{descriptionValue.length} / 1000 characters</p>
+    </div>
     <div className="project-actions">
       <button className="primary-button" aria-disabled={pending}>{pending ? "Saving…" : project ? "Save changes" : "Create project"}</button>
       <button type="button" className="project-secondary" disabled={pending} onClick={onCancel}>Cancel</button>
