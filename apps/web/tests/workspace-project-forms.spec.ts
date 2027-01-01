@@ -64,7 +64,7 @@ test("project creation recovers from a failed save with visible, focused feedbac
   await page.screenshot({ path: test.info().outputPath("project-error.png"), fullPage: true });
   await page.keyboard.press("Tab");
   await expect(name).toBeFocused();
-  await form.getByRole("button", { name: "Create project", exact: true }).click();
+  await form.getByRole("button", { name: "Retry creation", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Studio refresh", exact: true })).toBeVisible();
   expect(failure.count()).toBe(2);
   await page.reload();

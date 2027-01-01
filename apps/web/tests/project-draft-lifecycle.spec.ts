@@ -129,7 +129,7 @@ test("project field guidance follows drafts, retains limits after failure and fi
   await page.screenshot({ path: test.info().outputPath("project-draft-guidance.png"), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await name.fill("   ");
-  await form.getByRole("button", { name: "Create project", exact: true }).click();
+  await form.getByRole("button", { name: "Retry creation", exact: true }).click();
   await expect(name).toBeFocused();
   await expect(name).toHaveAccessibleDescription("Enter a project name.");
   await name.fill("Ready to save");

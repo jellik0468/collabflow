@@ -11,13 +11,13 @@ type Project = { id: string; name: string; description: string; archivedAt: stri
 type Workspace = { id: string; name: string; role: "OWNER" | "MEMBER" };
 
 class ProjectRequestError extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
+  constructor(message: string, readonly status: number, readonly savedProjectId?: string) { super(message); }
 }
 
 async function projectRequest<T>(workspaceId: string, path = "", options?: RequestInit): Promise<T> {
   const response = await apiFetch(`/api/workspaces/${workspaceId}/projects${path}`, { cache: "no-store", ...options });
   const data = await response.json().catch(() => null);
-  if (!response.ok || !data) throw new ProjectRequestError(data?.error ?? "Could not load projects. Try again.", response.status);
+  if (!response.ok || !data) throw new ProjectRequestError(data?.error ?? "Could not load projects. Try again.", response.status, data?.savedProjectId);
   return data;
 }
 
@@ -49,15 +49,18 @@ export function WorkspaceProjects({ workspace }: { workspace: Workspace }) {
     return () => controller.abort();
   }, [attempt, workspace.id]);
 
-  async function save(name: string, description: string, id?: string, signal?: AbortSignal) {
+  async function save(name: string, description: string, id?: string, options?: ProjectSubmission) {
     const { project } = await projectRequest<{ project: Project }>(workspace.id, id ? `/${id}` : "", {
       method: id ? "PATCH" : "POST",
-      signal,
-      headers: { "Content-Type": "application/json" },
+      signal: options?.signal,
+      headers: { "Content-Type": "application/json", ...(!id && options?.creationKey && { "Idempotency-Key": options.creationKey }) },
       body: JSON.stringify({ name, description }),
+    }).catch(error => {
+      if (!id && !options?.signal.aborted && error instanceof ProjectRequestError && [409, 410].includes(error.status)) refreshProject();
+      throw error;
     });
-    signal?.throwIfAborted();
-    setProjects(current => id ? (current ?? []).map(item => item.id === id ? project : item) : [project, ...(current ?? [])]);
+    options?.signal.throwIfAborted();
+    setProjects(current => id ? (current ?? []).map(item => item.id === id ? project : item) : [project, ...(current ?? []).filter(item => item.id !== project.id)]);
     setMessage(id ? "Project updated." : "Project created.");
     if (!id) navigate(`${basePath}/${project.id}`);
   }
@@ -100,8 +103,9 @@ export function WorkspaceProjects({ workspace }: { workspace: Workspace }) {
   </>;
 }
 
-type SaveProject = (name: string, description: string, id?: string, signal?: AbortSignal) => Promise<void>;
-type SubmitProject = (name: string, description: string, signal: AbortSignal) => Promise<void>;
+type ProjectSubmission = { signal: AbortSignal; creationKey?: string };
+type SaveProject = (name: string, description: string, id?: string, options?: ProjectSubmission) => Promise<void>;
+type SubmitProject = (name: string, description: string, options: ProjectSubmission) => Promise<void>;
 
 function ProjectCollection({ title, basePath, active, archived, canManage, onSave }: {
   title: string; basePath: string; active: Project[]; archived: Project[]; canManage: boolean; onSave: SaveProject;
@@ -113,8 +117,8 @@ function ProjectCollection({ title, basePath, active, archived, canManage, onSav
       <h1>{title}</h1>
       {canManage && !creating && <button ref={createTrigger} className="primary-button" onClick={() => setCreating(true)}><Plus size={16} /> New project</button>}
     </div>
-    {creating && <ProjectForm onCancel={() => setCreating(false)} onSave={async (name, description, signal) => {
-      await onSave(name, description, undefined, signal);
+    {creating && <ProjectForm basePath={basePath} onCancel={() => setCreating(false)} onSave={async (name, description, options) => {
+      await onSave(name, description, undefined, options);
       setCreating(false);
     }} />}
     {active.length > 0
@@ -151,8 +155,8 @@ function ProjectDetails({ project, workspaceId, basePath, canManage, onSave, onA
     </div>
     {project.archivedAt && <p>Archived project</p>}
     {project.description && <p className="project-description">{project.description}</p>}
-    {mode === "edit" && <ProjectForm project={project} onCancel={() => setMode(null)} onSave={async (name, description, signal) => {
-      await onSave(name, description, project.id, signal);
+    {mode === "edit" && <ProjectForm basePath={basePath} project={project} onCancel={() => setMode(null)} onSave={async (name, description, options) => {
+      await onSave(name, description, project.id, options);
       setMode(null);
     }} />}
     {mode === "archive" && <ActionConfirmation title="Confirm project archive" description="This project will move to the archived list. Its tasks and comments will remain available to read, but further changes will be disabled." confirmLabel="Confirm archive" pendingLabel="Archiving…" failureMessage="Could not archive the project." onConfirm={() => onArchive(project)} onCancel={() => setMode(null)} />}
@@ -161,7 +165,7 @@ function ProjectDetails({ project, workspaceId, basePath, canManage, onSave, onA
   </>;
 }
 
-function ProjectForm({ project, onSave, onCancel }: { project?: Project; onSave: SubmitProject; onCancel: () => void }) {
+function ProjectForm({ project, basePath, onSave, onCancel }: { project?: Project; basePath: string; onSave: SubmitProject; onCancel: () => void }) {
   const feedback = useFormFeedback();
   const { pending, error, invalid, errorId } = feedback;
   const fieldId = useId();
@@ -169,24 +173,45 @@ function ProjectForm({ project, onSave, onCancel }: { project?: Project; onSave:
   const descriptionHint = `${fieldId}-description-hint`;
   const [nameValue, setNameValue] = useState(project?.name ?? "");
   const [descriptionValue, setDescriptionValue] = useState(project?.description ?? "");
+  const creationKey = useRef<string>();
+  const [creationUncertain, setCreationUncertain] = useState(false);
+  const [savedCreationId, setSavedCreationId] = useState<string>();
+  const [creationGone, setCreationGone] = useState(false);
   const saveRequest = useRef<AbortController>();
   useEffect(() => () => saveRequest.current?.abort(), []);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || savedCreationId || creationGone) return;
     const data = new FormData(event.currentTarget);
     const name = String(data.get("name")).trim();
     if (!name) { feedback.fail("Enter a project name.", true); return; }
     if (!feedback.begin()) return;
     const controller = new AbortController();
     saveRequest.current = controller;
-    try { await onSave(name, String(data.get("description")), controller.signal); }
-    catch (error) { if (!controller.signal.aborted) feedback.fail(error instanceof Error ? error.message : "Could not save the project."); }
-    finally { if (!controller.signal.aborted) feedback.finish(); }
+    try {
+      if (!project) creationKey.current ??= crypto.randomUUID();
+      await onSave(name, String(data.get("description")), { signal: controller.signal, ...(!project && { creationKey: creationKey.current }) });
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        feedback.fail(error instanceof Error ? error.message : "Could not save the project.");
+        if (!project) {
+          setCreationUncertain(!(error instanceof ProjectRequestError) || error.status >= 500);
+          setSavedCreationId(error instanceof ProjectRequestError ? error.savedProjectId : undefined);
+          setCreationGone(error instanceof ProjectRequestError && error.status === 410);
+        }
+      }
+    } finally { if (!controller.signal.aborted) feedback.finish(); }
   }
 
   return <form ref={feedback.form} className="project-form" onSubmit={submit} aria-busy={pending} aria-describedby={error ? errorId : undefined}>
     {error && <p ref={feedback.feedback} id={errorId} className="save-form-error" role="alert" tabIndex={-1}>{error}</p>}
+    {!project && !pending && (creationUncertain || savedCreationId || creationGone) && <section className="project-create-recovery" aria-label="Project creation recovery">
+      <p role="status">{savedCreationId ? "Your revised draft is kept here. Open the saved project to review the confirmed result."
+        : creationGone ? "The saved project was removed. Close this form to start a separate project."
+        : "Your draft is kept. Retry to confirm the same project."}</p>
+      {savedCreationId && <Link className="project-secondary" to={`${basePath}/${savedCreationId}`}>Open saved project</Link>}
+      {savedCreationId && <p>To create a separate project, cancel this form and start a new project.</p>}
+    </section>}
     {pending && <p className="project-form-status" role="status">Saving this project. Leaving this form does not undo a save.</p>}
     <div className="project-form-field">
       <label>Project name<input ref={feedback.name} name="name" value={nameValue} required maxLength={100} disabled={pending} aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : nameHint} onChange={event => { setNameValue(event.target.value); feedback.clearError(); }} /></label>
@@ -197,7 +222,7 @@ function ProjectForm({ project, onSave, onCancel }: { project?: Project; onSave:
       <p id={descriptionHint} className="project-field-hint">{descriptionValue.length} / 1000 characters</p>
     </div>
     <div className="project-actions">
-      <button className="primary-button" aria-disabled={pending}>{pending ? "Saving…" : project ? "Save changes" : "Create project"}</button>
+      {!savedCreationId && !creationGone && <button className="primary-button" aria-disabled={pending}>{pending ? "Saving…" : project ? "Save changes" : creationUncertain ? "Retry creation" : "Create project"}</button>}
       <button type="button" className="project-secondary" disabled={pending} onClick={onCancel}>Cancel</button>
     </div>
   </form>;
