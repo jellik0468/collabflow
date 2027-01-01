@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
 test("manages workspaces, projects and tasks across reloads", async ({ page, baseURL, isMobile }) => {
+  // This cross-feature journey includes reloads, peer pages and live updates.
+  // Allow a larger total budget without relaxing individual assertions.
+  test.slow();
   const response = await page.request.post("/api/auth/register", {
     headers: { Origin: baseURL! },
     data: { name: "Workspace Tester", email: `${randomUUID()}@example.test`, password: "browser-test-password" },
