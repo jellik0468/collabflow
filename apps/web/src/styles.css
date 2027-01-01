@@ -647,3 +647,8 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .project-field-hint { text-align: right; font-variant-numeric: tabular-nums; }
 .dark .project-field-hint, .dark .project-form-status { color: #b8c1d1; }
 .project-form input, .project-form textarea { font-weight: 400; line-height: 1.5; }
+
+.project-create-recovery { min-width: 0; padding: .85rem 1rem; border: 1px solid #d9d2f1; border-radius: .75rem; background: #f8f6ff; color: #443a6a; overflow-wrap: anywhere; animation: content-enter var(--motion-enter) var(--motion-ease); }
+.project-create-recovery p { margin: 0; font-size: .8125rem; line-height: 1.6; }
+.project-create-recovery a { margin: .65rem 0; }
+.dark .project-create-recovery { background: #27243e; border-color: #48445f; color: #e5defa; }
