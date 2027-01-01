@@ -652,3 +652,15 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .project-create-recovery p { margin: 0; font-size: .8125rem; line-height: 1.6; }
 .project-create-recovery a { margin: .65rem 0; }
 .dark .project-create-recovery { background: #27243e; border-color: #48445f; color: #e5defa; }
+
+.workspace-form { animation: content-enter var(--motion-enter) var(--motion-ease); }
+.workspace-control .workspace-field-hint, .workspace-control .workspace-form-help { margin: 0; color: #5f6879; font-size: .75rem; line-height: 1.5; overflow-wrap: anywhere; }
+.workspace-field-hint { text-align: right; font-variant-numeric: tabular-nums; }
+.workspace-refresh { display: grid; gap: .35rem; padding-top: .65rem; border-top: 1px solid #d9dcec; }
+.workspace-refresh p { margin: 0; color: #5f6879; font-size: .75rem; line-height: 1.5; overflow-wrap: anywhere; }
+.workspace-refresh button { display: inline-flex; align-items: center; gap: .35rem; justify-self: start; min-height: 2rem; font-size: .75rem; text-decoration: underline; text-underline-offset: .2em; }
+.workspace-refresh button[aria-disabled="true"] { opacity: .65; cursor: wait; }
+.workspace-refresh-failed p[role="alert"] { color: #892840; font-weight: 650; }
+.dark .workspace-refresh { border-color: #424c64; }
+.dark .workspace-refresh p, .dark .workspace-control .workspace-field-hint, .dark .workspace-control .workspace-form-help { color: #b8c1d1; }
+.dark .workspace-refresh-failed p[role="alert"] { color: #ffc2d0; }
