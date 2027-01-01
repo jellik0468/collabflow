@@ -16,7 +16,9 @@ API idempotency receipt contract. A new form or a retry after uncertain creation
 can still create a separate workspace; this change does not promise deduplication
 or persistence of an abandoned draft.
 
-Refresh workspaces is a real GET of the current memberships. An initial read
+Refresh workspaces is a real GET of the current memberships, exposed as a labelled
+icon in the switcher heading. The initial idle view stays compact and quiet; read
+feedback appears after an explicit refresh or reconciliation. An initial read
 failure retains the initial retry flow; later refresh failures keep the last
 loaded choices, selection and draft visible, with linked error/retry feedback.
 Pending refreshes keep keyboard focus and block duplicate manual refreshes.

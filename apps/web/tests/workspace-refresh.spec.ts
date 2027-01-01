@@ -128,7 +128,7 @@ test("workspace refresh retains long rename drafts, linked errors and keyboard f
     else await route.continue();
   });
   try {
-    const refresh = management.locator(".workspace-refresh button");
+    const refresh = management.getByRole("button", { name: "Refresh workspaces", exact: true });
     await refresh.click();
     await expect(refresh).toBeFocused();
     await expect(refresh).toBeDisabled();

@@ -24,6 +24,7 @@ export function useWorkspaces(userId: string) {
   const [error, setError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState(false);
+  const [refreshFeedback, setRefreshFeedback] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const loaded = useRef(false);
   const reading = useRef<AbortController>();
@@ -69,6 +70,7 @@ export function useWorkspaces(userId: string) {
     readingNow.current = true;
     setRefreshing(true);
     setRefreshError(false);
+    setRefreshFeedback(true);
     if (!loaded.current) { setError(false); setLoading(true); }
     setAttempt(value => value + 1);
   }
@@ -92,6 +94,7 @@ export function useWorkspaces(userId: string) {
       readingNow.current = false;
       setRefreshing(false);
       setRefreshError(false);
+      setRefreshFeedback(false);
       setWorkspaces(current => id
         ? current.map(item => item.id === id ? workspace : item)
         : [...current.filter(item => item.id !== workspace.id), workspace]);
@@ -108,7 +111,7 @@ export function useWorkspaces(userId: string) {
   return {
     workspaces,
     active: workspaces.find(item => item.id === selectedId) ?? workspaces.at(0),
-    loading, error, refreshing, refreshError,
+    loading, error, refreshing, refreshError, refreshFeedback,
     retry: () => refresh(),
     refresh: () => refresh(),
     selectWorkspace,
@@ -156,7 +159,12 @@ export function WorkspaceSwitcher({ state, onSwitch, createRequest = 0 }: {
   </div>;
 
   return <section className="workspace-control" aria-label="Workspace management">
-    <label htmlFor="workspace-switcher">Workspace</label>
+    <div className="workspace-control-heading">
+      <label htmlFor="workspace-switcher">Workspace</label>
+      <button type="button" className="workspace-refresh-button" aria-label="Refresh workspaces" title={state.refreshing ? "Refreshing workspaces…" : state.refreshError ? "Retry workspace refresh" : "Refresh workspaces"} aria-disabled={state.refreshing} aria-describedby={state.refreshError ? refreshErrorId : undefined} onClick={() => { if (!state.refreshing) state.refresh(); }}>
+        <RefreshCw size={14} aria-hidden="true" />
+      </button>
+    </div>
     <select id="workspace-switcher" value={active?.id ?? ""} disabled={pending} onChange={event => {
       state.selectWorkspace(event.target.value);
       openForm(null);
@@ -176,14 +184,11 @@ export function WorkspaceSwitcher({ state, onSwitch, createRequest = 0 }: {
       if (currentEditor.mode === "create") onSwitch();
     }} />}
     {status && status.workspaceId === active?.id && <p role="status">{status.message}</p>}
-    <div className={`workspace-refresh ${state.refreshError ? "workspace-refresh-failed" : ""}`}>
+    {state.refreshFeedback && <div className={`workspace-refresh ${state.refreshError ? "workspace-refresh-failed" : ""}`}>
       {state.refreshError ? <p id={refreshErrorId} role="alert">Could not refresh workspaces.</p>
         : <p role="status">{state.refreshing ? "Refreshing workspaces…" : "Workspaces are up to date."}</p>}
       {state.refreshError && <p>Your last loaded workspaces and open draft are kept.</p>}
-      <button type="button" aria-disabled={state.refreshing} aria-describedby={state.refreshError ? refreshErrorId : undefined} onClick={() => { if (!state.refreshing) state.refresh(); }}>
-        <RefreshCw size={13} aria-hidden="true" />{state.refreshing ? "Refreshing…" : state.refreshError ? "Retry workspace refresh" : "Refresh workspaces"}
-      </button>
-    </div>
+    </div>}
   </section>;
 }
 
