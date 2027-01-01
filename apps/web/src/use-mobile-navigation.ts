@@ -69,7 +69,10 @@ export function useMobileNavigation(open: boolean, close: () => void, sidebar: R
       content.inert = previousInert;
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", keydown);
-      const target = [opener, trigger.current, ...navigation.querySelectorAll<HTMLElement>(focusableSelector)]
+      // When resizing hides the mobile trigger, return to the primary workspace
+      // picker rather than a utility button that may precede it in the header.
+      const workspacePicker = navigation.querySelector<HTMLElement>("#workspace-switcher:not(:disabled)");
+      const target = [opener, trigger.current, workspacePicker, ...navigation.querySelectorAll<HTMLElement>(focusableSelector)]
         .find(element => element?.isConnected && element.getClientRects().length && getComputedStyle(element).visibility !== "hidden");
       target?.focus({ preventScroll: target === opener || target === trigger.current });
     };
