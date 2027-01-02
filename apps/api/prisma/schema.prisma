@@ -21,6 +21,7 @@ model User {
   notifications Notification[]
   taskCreations TaskCreation[]
   projectCreations ProjectCreation[]
+  workspaceCreations WorkspaceCreation[]
 }
 
 model Session {
@@ -50,6 +51,7 @@ model Workspace {
   projects  Project[]
   invitations Invitation[]
   projectCreations ProjectCreation[]
+  creationReceipt WorkspaceCreation?
 }
 
 model WorkspaceMember {
@@ -193,4 +195,17 @@ model ProjectCreation {
 
   @@unique([userId, workspaceId, key])
   @@index([workspaceId])
+}
+
+model WorkspaceCreation {
+  id          String   @id @default(uuid())
+  userId      String
+  key         String   @db.VarChar(36)
+  fingerprint String   @db.VarChar(64)
+  workspaceId String?  @unique
+  createdAt   DateTime @default(now())
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, key])
 }

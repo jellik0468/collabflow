@@ -11,10 +11,10 @@ is a global action, so its own successful selection does not invalidate the form
 Aborting a browser wait does not undo a server write. The hook reconciles the list
 after an abandoned save without selecting a new workspace or changing the current
 route. If that immediate read finishes before the server commits, Refresh
-workspaces can check again. Workspace creation does not yet have the project/task
-API idempotency receipt contract. A new form or a retry after uncertain creation
-can still create a separate workspace; this change does not promise deduplication
-or persistence of an abandoned draft.
+workspaces can check again. A mounted create form now retains one UUID intent key
+through retries, backed by the workspace creation receipt contract below. A new
+form starts a distinct intent; an abandoned draft/key is not persisted across
+navigation, cancellation, reload or sign-out.
 
 Refresh workspaces is a real GET of the current memberships, exposed as a labelled
 icon in the switcher heading. The initial idle view stays compact and quiet; read
@@ -34,6 +34,32 @@ controlled through refresh. Inline form entry uses the existing restrained motio
 and global prefers-reduced-motion override. Hints, read states and errors support
 both themes; mobile navigation still owns focus containment and scroll recovery.
 
-No API, schema, migration or external credentials are required. Verification uses
-real PostgreSQL-backed sessions and committed-but-held responses in desktop/mobile
-Chromium, alongside existing workspace/API/keyboard/navigation coverage.
+## Creation recovery
+
+A create form sends its intent UUID as `Idempotency-Key`. POST /api/workspaces
+validates the optional key and trimmed name, then serializes keyed attempts on the
+actor's User row inside a transaction. Workspace, OWNER membership and
+WorkspaceCreation receipt commit together. Receipts are unique by actor/key and
+store a name fingerprint, not an extra plaintext name.
+
+The first successful attempt returns 201. The same normalized name/key returns
+200 with current workspace metadata without rewriting it. Reusing the key with a
+changed name returns 409 and a savedWorkspaceId. Current ownership is checked
+before revealing a result or conflict; lost membership/ownership returns 404.
+A removed workspace leaves a null-target receipt and returns 410 without
+recreating it. Deleting the actor cascades their receipts. Keyless callers retain
+existing distinct-create behavior. No expiration/receipt cleanup is introduced.
+
+Network/server errors keep the name and expose Retry creation. A revised draft
+that conflicts stays visible, blocks further creation from that intent and offers
+Open saved workspace. That action fetches current memberships before selecting
+and navigating; read failures keep the recovery action and draft. It also obeys
+existing navigation cleanup, so leaving cannot trigger a delayed redirect. A
+removed result permits cancellation and a new, separate intent. These safeguards
+apply to one mounted form, not unrelated keys, tabs, reloads or new forms.
+
+Migration 20270102000000_workspace_creation_recovery adds the receipt table and
+constraints. No external credentials are required. Verification uses disposable
+PostgreSQL, concurrent API requests, committed-but-lost responses, name conflicts,
+permission revocation and deletion tombstones, plus desktop/mobile Chromium,
+keyboard navigation, reduced motion and production HTTPS smoke coverage.

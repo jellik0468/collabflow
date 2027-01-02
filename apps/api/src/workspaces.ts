@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
@@ -27,12 +28,44 @@ workspaceRouter.post("/", async (req, res, next) => {
     res.status(400).json({ error: "Enter a workspace name between 1 and 80 characters." });
     return;
   }
+  let creationKey: string | undefined;
+  if (req.get("Idempotency-Key") !== undefined) {
+    const key = z.string().uuid().safeParse(req.get("Idempotency-Key"));
+    if (!key.success) { res.status(400).json({ error: "Use a valid workspace creation key." }); return; }
+    creationKey = key.data.toLowerCase();
+  }
   try {
-    const workspace = await prisma.workspace.create({
-      data: { name: parsed.data.name, members: { create: { userId: res.locals.user.id, role: "OWNER" } } },
+    const userId: string = res.locals.user.id;
+    const insert = (client: Prisma.TransactionClient) => client.workspace.create({
+      data: { name: parsed.data.name, members: { create: { userId, role: "OWNER" } } },
       select,
     });
-    res.status(201).json({ workspace: { ...workspace, role: "OWNER" } });
+    const result = !creationKey ? { workspace: await insert(prisma), status: 201 }
+      : await prisma.$transaction(async tx => {
+        // An actor has no workspace yet: lock their user row to serialize keyed intents.
+        await tx.$queryRaw(Prisma.sql`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`);
+        const previous = await tx.workspaceCreation.findUnique({
+          where: { userId_key: { userId, key: creationKey } },
+        });
+        const fingerprint = createHash("sha256").update(parsed.data.name).digest("hex");
+        if (previous) {
+          if (!previous.workspaceId) return { status: 410, error: "This workspace was already created and later removed. Cancel this form to start a separate workspace." };
+          const workspace = await tx.workspace.findFirst({
+            where: { id: previous.workspaceId, members: { some: { userId, role: "OWNER" } } }, select,
+          });
+          // Recheck current permission before disclosing any prior result.
+          if (!workspace) return { status: 404, error: "Workspace unavailable." };
+          if (previous.fingerprint !== fingerprint) return {
+            status: 409, error: "This workspace was already created with a different name. Your revised draft has not been saved.", savedWorkspaceId: workspace.id,
+          };
+          return { status: 200, workspace };
+        }
+        const workspace = await insert(tx);
+        await tx.workspaceCreation.create({ data: { userId, key: creationKey, fingerprint, workspaceId: workspace.id } });
+        return { status: 201, workspace };
+      });
+    if ("workspace" in result) res.status(result.status).json({ workspace: { ...result.workspace, role: "OWNER" } });
+    else res.status(result.status).json({ error: result.error, ...("savedWorkspaceId" in result && { savedWorkspaceId: result.savedWorkspaceId }) });
   } catch (error) { next(error); }
 });
 

@@ -668,3 +668,8 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .dark .workspace-refresh { border-color: #424c64; }
 .dark .workspace-refresh p, .dark .workspace-control .workspace-field-hint, .dark .workspace-control .workspace-form-help { color: #b8c1d1; }
 .dark .workspace-refresh-failed p[role="alert"] { color: #ffc2d0; }
+
+.workspace-create-recovery { min-width: 0; padding: .65rem .7rem; border: 1px solid #d9d2f1; border-radius: .65rem; background: #f8f6ff; color: #443a6a; overflow-wrap: anywhere; animation: content-enter var(--motion-enter) var(--motion-ease); }
+.workspace-control .workspace-create-recovery p { margin: 0; font-size: .75rem; line-height: 1.6; }
+.workspace-create-recovery button { margin: .6rem 0; }
+.dark .workspace-create-recovery { background: #27243e; border-color: #48445f; color: #e5defa; }
