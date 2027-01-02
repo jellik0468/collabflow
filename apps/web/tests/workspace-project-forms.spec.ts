@@ -124,7 +124,8 @@ test("workspace create and rename preserve drafts, validate and restore keyboard
   await expect(management.getByRole("alert")).toBeInViewport();
   await expect(name).toHaveValue("Operations");
   await page.screenshot({ path: test.info().outputPath("workspace-error.png") });
-  await management.getByRole("button", { name: "Create workspace", exact: true }).click();
+  await expect(management.getByRole("region", { name: "Workspace creation recovery" })).toContainText("Retry to confirm the same workspace.");
+  await management.getByRole("button", { name: "Retry creation", exact: true }).click();
   await expect(create).toBeFocused();
   await expect(management.getByRole("combobox", { name: "Workspace", exact: true })).not.toHaveValue(workspace.id);
   await expect(management.getByText("Workspace created.", { exact: true })).toBeVisible();

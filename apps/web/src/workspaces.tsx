@@ -6,13 +6,13 @@ import { RefreshCw } from "lucide-react";
 
 type Workspace = { id: string; name: string; role: "OWNER" | "MEMBER" };
 class WorkspaceRequestError extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
+  constructor(message: string, readonly status: number, readonly savedWorkspaceId?: string) { super(message); }
 }
 
 async function workspaceRequest(path = "", options?: RequestInit) {
   const response = await apiFetch(`/api/workspaces${path}`, { cache: "no-store", ...options });
   const data = await response.json().catch(() => null);
-  if (!response.ok || !data) throw new WorkspaceRequestError(data?.error ?? "Workspaces are unavailable. Try again.", response.status);
+  if (!response.ok || !data) throw new WorkspaceRequestError(data?.error ?? "Workspaces are unavailable. Try again.", response.status, data?.savedWorkspaceId);
   return data;
 }
 
@@ -80,12 +80,12 @@ export function useWorkspaces(userId: string) {
     localStorage.setItem(key, id);
   }
 
-  async function saveWorkspace(name: string, id?: string, signal?: AbortSignal) {
+  async function saveWorkspace(name: string, id?: string, signal?: AbortSignal, creationKey?: string) {
     try {
       const { workspace }: { workspace: Workspace } = await workspaceRequest(id ? `/${id}` : "", {
         method: id ? "PATCH" : "POST",
         signal,
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(!id && creationKey && { "Idempotency-Key": creationKey }) },
         body: JSON.stringify({ name }),
       });
       signal?.throwIfAborted();
@@ -108,6 +108,21 @@ export function useWorkspaces(userId: string) {
     }
   }
 
+  async function openSavedWorkspace(id: string, signal: AbortSignal) {
+    const { workspaces: confirmed }: { workspaces: Workspace[] } = await workspaceRequest("", { signal });
+    signal.throwIfAborted();
+    const workspace = confirmed.find(item => item.id === id);
+    if (!workspace) throw new WorkspaceRequestError("Workspace unavailable. Cancel this form and refresh your workspaces.", 404);
+    reading.current?.abort();
+    readingNow.current = false;
+    setRefreshing(false);
+    setRefreshError(false);
+    setRefreshFeedback(false);
+    setWorkspaces(confirmed);
+    selectWorkspace(id);
+    return workspace;
+  }
+
   return {
     workspaces,
     active: workspaces.find(item => item.id === selectedId) ?? workspaces.at(0),
@@ -116,6 +131,7 @@ export function useWorkspaces(userId: string) {
     refresh: () => refresh(),
     selectWorkspace,
     saveWorkspace,
+    openSavedWorkspace,
   };
 }
 
@@ -177,11 +193,16 @@ export function WorkspaceSwitcher({ state, onSwitch, createRequest = 0 }: {
       <button ref={createTrigger} type="button" disabled={pending} onClick={() => openForm("create")}>New workspace</button>
       {active?.role === "OWNER" && <button ref={renameTrigger} type="button" disabled={pending} onClick={() => openForm("rename")}>Rename</button>}
     </div>
-    {currentEditor && <WorkspaceForm key={currentEditor.revision} mode={currentEditor.mode} initialName={mode === "rename" ? active?.name : ""} onPending={setSaving} onCancel={() => openForm(null)} onSave={async (name, signal) => {
-      const workspace = await state.saveWorkspace(name, currentEditor.mode === "rename" ? currentEditor.workspaceId : undefined, signal);
+    {currentEditor && <WorkspaceForm key={currentEditor.revision} mode={currentEditor.mode} initialName={mode === "rename" ? active?.name : ""} onPending={setSaving} onCancel={() => openForm(null)} onSave={async (name, signal, creationKey) => {
+      const workspace = await state.saveWorkspace(name, currentEditor.mode === "rename" ? currentEditor.workspaceId : undefined, signal, creationKey);
       setEditor(null);
       setStatus({ workspaceId: workspace.id, message: currentEditor.mode === "create" ? "Workspace created." : "Workspace renamed." });
       if (currentEditor.mode === "create") onSwitch();
+    }} onOpenSaved={async (id, signal) => {
+      const workspace = await state.openSavedWorkspace(id, signal);
+      setEditor(null);
+      setStatus({ workspaceId: workspace.id, message: "Saved workspace opened." });
+      onSwitch();
     }} />}
     {status && status.workspaceId === active?.id && <p role="status">{status.message}</p>}
     {state.refreshFeedback && <div className={`workspace-refresh ${state.refreshError ? "workspace-refresh-failed" : ""}`}>
@@ -192,13 +213,17 @@ export function WorkspaceSwitcher({ state, onSwitch, createRequest = 0 }: {
   </section>;
 }
 
-function WorkspaceForm({ mode, initialName, onSave, onCancel, onPending }: {
-  mode: "create" | "rename"; initialName?: string; onSave: (name: string, signal: AbortSignal) => Promise<void>; onCancel: () => void; onPending: (pending: boolean) => void;
+function WorkspaceForm({ mode, initialName, onSave, onCancel, onPending, onOpenSaved }: {
+  mode: "create" | "rename"; initialName?: string; onSave: (name: string, signal: AbortSignal, creationKey?: string) => Promise<void>; onOpenSaved: (id: string, signal: AbortSignal) => Promise<void>; onCancel: () => void; onPending: (pending: boolean) => void;
 }) {
   const feedback = useFormFeedback();
   const { pending, error, invalid, errorId } = feedback;
   const [name, setName] = useState(initialName ?? "");
   const hintId = useId();
+  const creationKey = useRef<string>();
+  const [uncertain, setUncertain] = useState(false);
+  const [savedId, setSavedId] = useState<string>();
+  const [gone, setGone] = useState(false);
   const saveRequest = useRef<AbortController>();
   // End the old form's browser wait during the navigation commit, before a late
   // response can select a workspace or route back to the dashboard.
@@ -206,25 +231,52 @@ function WorkspaceForm({ mode, initialName, onSave, onCancel, onPending }: {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || savedId || gone) return;
     const value = String(new FormData(event.currentTarget).get("name")).trim();
     if (!value) { feedback.fail("Enter a workspace name.", true); return; }
     if (!feedback.begin()) return;
     const controller = new AbortController();
     saveRequest.current = controller;
     onPending(true);
-    try { await onSave(value, controller.signal); }
-    catch (error) { if (!controller.signal.aborted) feedback.fail(error instanceof Error ? error.message : "Could not save the workspace."); }
+    try {
+      if (mode === "create") creationKey.current ??= crypto.randomUUID();
+      await onSave(value, controller.signal, creationKey.current);
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        feedback.fail(error instanceof Error ? error.message : "Could not save the workspace.");
+        if (mode === "create") {
+          setUncertain(!(error instanceof WorkspaceRequestError) || error.status >= 500);
+          setSavedId(error instanceof WorkspaceRequestError ? error.savedWorkspaceId : undefined);
+          setGone(error instanceof WorkspaceRequestError && error.status === 410);
+        }
+      }
+    }
+    finally { if (!controller.signal.aborted) { feedback.finish(); onPending(false); } }
+  }
+  async function openSaved() {
+    if (!savedId || !feedback.begin()) return;
+    const controller = new AbortController();
+    saveRequest.current = controller;
+    onPending(true);
+    try { await onOpenSaved(savedId, controller.signal); }
+    catch (error) { if (!controller.signal.aborted) feedback.fail(error instanceof Error ? error.message : "Could not open the saved workspace."); }
     finally { if (!controller.signal.aborted) { feedback.finish(); onPending(false); } }
   }
   return <form ref={feedback.form} className="workspace-form" onSubmit={submit} aria-busy={pending} aria-describedby={error ? errorId : undefined}>
     {error && <p ref={feedback.feedback} id={errorId} className="save-form-error" role="alert" tabIndex={-1}>{error}</p>}
-    {pending && <p className="workspace-form-help" role="status">Saving this workspace. Leaving this form does not undo a save.</p>}
+    {mode === "create" && !pending && (uncertain || savedId || gone) && <section className="workspace-create-recovery" aria-label="Workspace creation recovery">
+      <p role="status">{savedId ? "Your revised draft is kept. Open the saved workspace to review its confirmed name."
+        : gone ? "The saved workspace was removed. Cancel this form to start a separate workspace."
+        : "Your draft is kept. Retry to confirm the same workspace."}</p>
+      {savedId && <button type="button" onClick={openSaved}>Open saved workspace</button>}
+      {savedId && <p>To create a separate workspace, cancel this form and start a new one.</p>}
+    </section>}
+    {pending && <p className="workspace-form-help" role="status">{savedId ? "Opening the saved workspace…" : "Saving this workspace. Leaving this form does not undo a save."}</p>}
     <label htmlFor="workspace-name">Workspace name</label>
     <input ref={feedback.name} id="workspace-name" name="name" value={name} maxLength={80} required disabled={pending} aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : hintId} onChange={event => { setName(event.target.value); feedback.clearError(); }} />
     <p id={hintId} className="workspace-field-hint">{name.length} / 80 characters</p>
     <div className="workspace-actions">
-      <button className="primary-button" aria-disabled={pending}>{pending ? "Saving…" : mode === "create" ? "Create workspace" : "Save name"}</button>
+      {!savedId && !gone && <button className="primary-button" aria-disabled={pending}>{pending ? "Saving…" : mode === "rename" ? "Save name" : uncertain ? "Retry creation" : "Create workspace"}</button>}
       <button type="button" disabled={pending} onClick={onCancel}>Cancel</button>
     </div>
   </form>;
